@@ -4980,10 +4980,10 @@
     if (!box) return;
     const axes = f && f.axes && f.axes.length ? f.axes : null;
     $('#fvTitle').textContent = f && f.n ? (f.n === 1 ? f.layer : `${f.n} layer di testo`) : 'Font variabili';
-    $('#fvSub').textContent = !S.ae || !S.ae.comp ? 'Apri una composizione' : !f || !f.n ? 'Seleziona un layer di testo' : f.n > 1 ? `${f.font}, assi del primo layer` : f.font;
+    $('#fvSub').textContent = !S.ae || !S.ae.comp ? 'Apri una composizione' : !f || !f.n ? 'Seleziona un layer di testo' : f.n > 1 ? (f.mixed ? 'Font diversi, solo gli assi in comune' : `${f.font}, su tutti e ${f.n}`) : f.font;
     let msg = '';
     if (f && f.n && f.unsupported) msg = 'Questa versione di After Effects non legge gli assi dei font. Aggiorna After Effects per usarla.';
-    else if (f && f.n && !axes) msg = `${f.font || 'Il font del layer'} non è un font variabile. Scegline uno nel pannello Carattere e qui compaiono i suoi assi.`;
+    else if (f && f.n && !axes) msg = f.mixed ? 'I font dei layer selezionati non hanno assi in comune.' : `${f.font || 'Il font del layer'} non è un font variabile. Scegline uno nel pannello Carattere e qui compaiono i suoi assi.`;
     empty.textContent = msg; empty.hidden = !msg;
     $('#fvWaveSec').hidden = !axes;
     const k = JSON.stringify(axes) + '|' + (f && f.layer);

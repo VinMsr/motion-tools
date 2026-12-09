@@ -1,4 +1,4 @@
-var MT_BUILD = "2.39.0-d5b0fa5b";
+var MT_BUILD = "2.39.1-5a839f28";
 function inflect_build() { return MT_BUILD; }
 /*
  * Curve \u00b7 host.jsx
@@ -7124,7 +7124,7 @@ function mt_fvAxes(layer) {
     if (!data) return out;
     for (var i = 0; i < data.length; i++) {
         var a = data[i];
-        out.push({ tag: String(a.tag), name: String(a.name || a.tag), min: Number(a.minValue), max: Number(a.maxValue), def: Number(a.defaultValue) });
+        out.push({ tag: String(a.tag).replace(/^\s+|\s+$/g, ""), name: String(a.name || a.tag), min: Number(a.minValue), max: Number(a.maxValue), def: Number(a.defaultValue) });
     }
     return out;
 }
@@ -7141,10 +7141,18 @@ function mt_fvAnimators(layer) {
     try { return layer.property("ADBE Text Properties").property("ADBE Text Animators"); } catch (e) { return null; }
 }
 
+/*
+ * Gli animatori si chiamano "Motion Tools · Assi (wght, wdth)": tra parentesi ci sono i tag nell'ordine
+ * in cui sono state aggiunte le proprieta' degli assi. Cosi' la proprieta' giusta si trova per posizione,
+ * qualunque nome le dia After Effects (dipende dalla lingua e dal font).
+ */
 function mt_fvFindAnimator(layer, name) {
     var g = mt_fvAnimators(layer);
     if (!g) return null;
-    for (var i = 1; i <= g.numProperties; i++) if (g.property(i).name === name) return g.property(i);
+    for (var i = 1; i <= g.numProperties; i++) {
+        var n = String(g.property(i).name);
+        if (n === name || n.indexOf(name + " (") === 0) return g.property(i);
+    }
     return null;
 }
 
@@ -7157,25 +7165,60 @@ function mt_fvGetAnimator(layer, name) {
     return mt_fvFindAnimator(layer, name);
 }
 
-/* La proprieta' dell'asse dentro un animatore: per nome dell'asse, per tag o per matchName. */
+function mt_fvTags(animator) {
+    var m = /\(([^)]*)\)\s*$/.exec(String(animator.name));
+    if (!m) return [];
+    var parts = m[1].split(","), out = [];
+    for (var i = 0; i < parts.length; i++) out.push(parts[i].replace(/^\s+|\s+$/g, ""));
+    return out;
+}
+
+function mt_fvBaseName(animator) {
+    return String(animator.name).replace(/\s*\([^)]*\)\s*$/, "");
+}
+
+/* La proprieta' dell'asse dentro un animatore: per posizione (dai tag nel nome), poi per nome o matchName. */
 function mt_fvAxisProp(animator, axis) {
     if (!animator) return null;
     var g = animator.property("ADBE Text Animator Properties");
     if (!g) return null;
+    var tags = mt_fvTags(animator);
+    for (var t = 0; t < tags.length; t++) if (tags[t] === axis.tag && t + 1 <= g.numProperties) return g.property(t + 1);
     var tag = String(axis.tag).toLowerCase(), nm = String(axis.name).toLowerCase();
     for (var i = 1; i <= g.numProperties; i++) {
-        var p = g.property(i), pn = String(p.name).toLowerCase(), mn = String(p.matchName).toLowerCase();
-        if (pn === nm || pn === tag || pn.indexOf("(" + tag + ")") >= 0 || mn.indexOf(tag) >= 0) return p;
+        var p = g.property(i), pn = String(p.name).toLowerCase();
+        if (pn === nm || pn === tag || pn.indexOf("(" + tag + ")") >= 0) return p;
     }
     return null;
+}
+
+/* Elenco delle proprieta' di un animatore, per i messaggi d'errore: aiuta a capire cosa ha creato After Effects. */
+function mt_fvDescribe(animator) {
+    var out = [];
+    try {
+        var g = animator.property("ADBE Text Animator Properties");
+        for (var i = 1; i <= g.numProperties; i++) out.push(g.property(i).name + " [" + g.property(i).matchName + "]");
+    } catch (e) {}
+    return out.length ? out.join(", ") : "nessuna";
 }
 
 function mt_fvGetAxisProp(layer, animName, axis) {
     var an = mt_fvGetAnimator(layer, animName);
     var p = mt_fvAxisProp(an, axis);
     if (p) return p;
-    an.property("ADBE Text Animator Properties").addVariableFontAxis(axis.tag);
-    return mt_fvAxisProp(mt_fvFindAnimator(layer, animName), axis);
+    var g = an.property("ADBE Text Animator Properties");
+    var before = g.numProperties;
+    var tags = mt_fvTags(an);
+    while (tags.length < before) tags.push("-");
+    tags.length = before;
+    g.addVariableFontAxis(axis.tag);
+    an = mt_fvFindAnimator(layer, animName);
+    g = an.property("ADBE Text Animator Properties");
+    if (g.numProperties !== before + 1) throw new Error("After Effects non ha aggiunto l'asse " + axis.tag + " all'animatore. Propriet\u00e0 nell'animatore: " + mt_fvDescribe(an));
+    tags.push(axis.tag);
+    an.name = mt_fvBaseName(an) + " (" + tags.join(", ") + ")";
+    an = mt_fvFindAnimator(layer, animName);
+    return an.property("ADBE Text Animator Properties").property(before + 1);
 }
 
 function mt_fvKeyAt(p, t, fd) {
@@ -7185,8 +7228,16 @@ function mt_fvKeyAt(p, t, fd) {
 }
 
 function mt_fvAxisFind(axes, tag) {
-    for (var i = 0; i < axes.length; i++) if (axes[i].tag === tag) return axes[i];
+    var t = String(tag).replace(/^\s+|\s+$/g, "").toLowerCase();
+    for (var i = 0; i < axes.length; i++) if (axes[i].tag.toLowerCase() === t) return axes[i];
     return null;
+}
+
+/* Messaggio quando nessun layer ha l'asse: dice quali assi ha letto, per capire subito cosa non torna. */
+function mt_fvMissing(L, tag) {
+    var lay = L[0], axes = mt_fvAxes(lay), tags = [];
+    if (axes) for (var i = 0; i < axes.length; i++) tags.push(axes[i].tag);
+    return "Il font di " + lay.name + " (" + mt_fvFontName(lay) + ") non ha l'asse " + tag + ". Assi letti: " + (tags.length ? tags.join(", ") : "nessuno") + ".";
 }
 
 /* Stato per la scheda Font: assi del primo layer di testo selezionato, valori al tempo corrente, onda. */
@@ -7198,6 +7249,13 @@ function mt_fontState(comp) {
     o.font = mt_fvFontName(lay);
     var axes = mt_fvAxes(lay);
     if (axes === null) { o.unsupported = true; return o; }
+    // Con piu' layer si mostrano solo gli assi che hanno tutti i loro font.
+    for (var l = 1; l < L.length && l < 20; l++) {
+        var other = mt_fvAxes(L[l]) || [], keep = [];
+        if (mt_fvFontName(L[l]) !== o.font) o.mixed = true;
+        for (var q = 0; q < axes.length; q++) if (mt_fvAxisFind(other, axes[q].tag)) keep.push(axes[q]);
+        axes = keep;
+    }
     var an = mt_fvFindAnimator(lay, MT_FV_AXES), t = comp.time, fd = comp.frameDuration;
     for (var i = 0; i < axes.length; i++) {
         var a = axes[i], p = mt_fvAxisProp(an, a);
@@ -7232,7 +7290,7 @@ function inflect_fontSet(tag, value) {
             n++;
         }
         mt_end();
-        if (!n) return inflect_err("Il font dei layer selezionati non ha l'asse " + tag + ".");
+        if (!n) return inflect_err(mt_fvMissing(L, tag));
         return inflect_ok({ layers: n });
     } catch (e) { mt_end(); return inflect_err(e); }
 }
@@ -7264,7 +7322,7 @@ function inflect_fontKey(tag) {
             n++;
         }
         mt_end();
-        if (!n) return inflect_err("Il font dei layer selezionati non ha l'asse " + tag + ".");
+        if (!n) return inflect_err(mt_fvMissing(L, tag));
         return inflect_ok({ layers: n, removed: removed });
     } catch (e) { mt_end(); return inflect_err(e); }
 }
@@ -7356,7 +7414,7 @@ function inflect_fontWave(json) {
             n++;
         }
         mt_end();
-        if (!n) return inflect_err("Il font dei layer selezionati non ha l'asse " + P.tag + ".");
+        if (!n) return inflect_err(mt_fvMissing(L, P.tag));
         return inflect_ok({ layers: n });
     } catch (e) { mt_end(); return inflect_err(e); }
 }
