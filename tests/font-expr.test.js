@@ -18,8 +18,12 @@ function setup() {
   const orig = AG.addProperty.bind(AG);
   AG.addProperty = (mn) => {
     const a = orig(mn);
+    // Come After Effects: l'animatore ha gia' tutte le proprieta', con otto posti vuoti per gli assi.
+    // addVariableFontAxis riempie il primo posto libero e lo chiama "Font Axis <nome>".
     const g = a.property('ADBE Text Animator Properties');
-    g.addVariableFontAxis = (tag) => { const k = g.addProperty('ADBE Text Variable Font Axis'); k.name = 'Asse ' + g.numProperties; k.value = 0; return k; };
+    ['ADBE Text Position 3D', 'ADBE Text Opacity', 'ADBE Text Blur'].forEach((mn) => g.addProperty(mn));
+    for (let i = 1; i <= 8; i++) { const k = g.addProperty('ADBE Text VF Axis ' + i); k.name = ''; }
+    g.addVariableFontAxis = (tag) => { const k = g._kids.find((x) => x.matchName.startsWith('ADBE Text VF Axis') && !x.name); k.name = 'Font Axis ' + AXES.find((x) => x.tag === tag).name; k.value = 0; };
     return a;
   };
   const U = ctx.app._undo;
@@ -133,4 +137,37 @@ test('Espressioni: senza la proprieta\' giusta dice cosa fare', () => {
   const r = JSON.parse(ctx.inflect_exprApply(JSON.stringify({ name: 'X', code: 'value', path: [], controls: [] }))); ctx.mt_flushUndo();
   assert(!r.ok && /Seleziona/.test(r.error), r.error);
   call('inflect_state', 'expr'); call('inflect_state', 'font');
+});
+
+test('Font: ritrova l\'asse aggiunto da una versione precedente (animatore senza tag nel nome)', () => {
+  const { ctx, comp, AG, call } = setup();
+  // Come sul layer di Vin dopo la 2.39.1: animatore col nome semplice, Width gia' nel primo posto.
+  const a = AG.addProperty('ADBE Text Animator'); a.name = 'Motion Tools · Assi';
+  a.property('ADBE Text Animator Properties').addVariableFontAxis('wdth');
+  call('inflect_fontSet', 'wdth', 120);
+  call('inflect_fontSet', 'wght', 700);
+  const st = ctx.mt_fontState(comp);
+  assert(st.axes[0].value === 700 && st.axes[1].value === 120, 'valori: ' + st.axes.map((x) => x.value));
+  assert(AG.numProperties === 1, 'nessun animatore in piu\'');
+});
+
+test('Font: falloff nuovo sul testo, valori dentro il raggio, cambio falloff, spento', () => {
+  const { ctx, comp, L, AG, call } = setup();
+  const r = call('inflect_fontFall', JSON.stringify({ on: true, index: 0, values: { wght: 900 } }));
+  assert(r.created && r.index > 0, 'falloff creato');
+  let st = ctx.mt_fontState(comp);
+  assert(st.fall && st.fall.index === r.index && st.fall.values.wght === 900, 'falloff letto: ' + JSON.stringify(st.fall));
+  assert(st.falloffs.length === 1, 'un falloff nella comp');
+  const an = ctx.mt_fvFindAnimator(L, 'Motion Tools · Falloff');
+  const amt = ctx.mt_fvSelectors(an).property(1).property('ADBE Text Expressible Amount');
+  assert(/mtFall\(F, wp, 0\) \* 100/.test(amt.expression) && /textIndex/.test(amt.expression), 'espressione del selettore');
+  call('inflect_fontFall', JSON.stringify({ on: true, index: r.index, values: { wght: 800, wdth: 130 } }));
+  st = ctx.mt_fontState(comp);
+  assert(st.fall.values.wght === 800 && st.fall.values.wdth === 130, 'due assi: ' + JSON.stringify(st.fall.values));
+  assert(ctx.mt_fvSelectors(ctx.mt_fvFindAnimator(L, 'Motion Tools · Falloff')).numProperties === 1, 'un solo selettore');
+  call('inflect_fontFallSelect', r.index);
+  L.selected = true; comp.layer(r.index).selected = false;
+  call('inflect_fontFall', JSON.stringify({ on: false }));
+  st = ctx.mt_fontState(comp);
+  assert(st.fall === null && !ctx.mt_fvFindAnimator(L, 'Motion Tools · Falloff'), 'falloff tolto dal testo');
 });

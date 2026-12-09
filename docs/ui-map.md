@@ -78,6 +78,8 @@ Il testo bianco sull'azzurro si ferma a 2,63:1, quindi sul blu il testo è sempr
 | Slider con tacche, minimo e massimo | C | `.fvrange`, `.fvticks` (la tacca lunga è il default), `.fvmm` |
 | Animatore "Motion Tools · Assi" | C | Creato al primo valore, con `addVariableFontAxis(tag)`, senza selettori: vale su tutto il testo |
 | Onda lettera per lettera | C | Interruttore `#fvWaveSw`, campi in `fvWaveRender()`, `inflect_fontWave` e `inflect_fontWaveOff`. Animatore "Motion Tools · Onda": selettore in unità Indice, forma Triangolo, due keyframe sull'Offset, `loopOut("cycle")` per In loop, due selettori per Centro |
+| Falloff | C | `#fvFall`, `fvFallRender()`: interruttore, scelta del falloff (`mt_fvFalloffs`, o nuovo con `inflect_falloffCreate`), Seleziona = `inflect_fontFallSelect`. `inflect_fontFall` crea il Controllo livello e l'animatore "Motion Tools · Falloff" con un selettore espressione che usa `MT_X.fall` |
+| Secondo pomello azzurro | C | `.fvrange2` in `fvRow()`: valore dentro il raggio, `FV.fallVals`, `fvFallSend()` |
 | Anteprima dell'onda | C | `fvPreview()`, col font del layer se è installato |
 
 ## Curve salvate (dentro Curve, dalla 2.39.1 non c'è più la scheda Libreria)

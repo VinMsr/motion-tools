@@ -1,3 +1,12 @@
+Motion Tools 2.39.2
+- Font: ora gli slider funzionano davvero. After Effects tiene nell'animatore otto posti fissi per gli assi e, quando ne aggiungi uno, riempie il primo libero chiamandolo per esempio "Font Axis Width". Il pannello contava le proprietà dell'animatore, che invece restano sempre le stesse, e così dava l'errore "non ha aggiunto l'asse". Adesso legge quei posti.
+- Sui layer dove l'errore era già comparso non serve cancellare niente: il pannello ritrova l'asse che After Effects aveva aggiunto.
+- Font, nuova modalità Falloff: le lettere vicino a un falloff cambiano peso, larghezza o gli altri assi, come le copie nel Cloner.
+  - In alto nella scheda: interruttore, scelta del falloff (anche lo stesso del Cloner, oppure uno nuovo, che nasce al centro del testo) e Seleziona per trovarlo nella comp;
+  - ogni slider ha un secondo pomello azzurro, vuoto: è il valore dentro il raggio. Il pomello bianco resta il valore fuori. Se li lasci uno sopra l'altro, quell'asse non cambia;
+  - forma, dimensione, morbidezza e inverti si regolano sul falloff. Spostalo o animalo e le lettere seguono;
+  - la posizione di ogni lettera è stimata dividendo la larghezza del testo: su una riga va bene, su più righe è approssimata.
+
 Motion Tools 2.39.1
 - Font: corretto l'errore "Il font dei layer selezionati non ha l'asse". Il pannello cercava la proprietà dell'asse per nome, e After Effects la chiama in modo diverso a seconda della lingua e del font. Ora la ritrova per posizione: i tag degli assi sono scritti nel nome dell'animatore, per esempio "Motion Tools · Assi (wght, wdth)".
 - Font: con più layer selezionati legge gli assi di ogni font e mostra solo quelli che hanno tutti.

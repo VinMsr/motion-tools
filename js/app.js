@@ -84,12 +84,14 @@
         case 'inflect_state': return this.empty
           ? { ok: true, version: '2.0.0', project: 'Campagna_Q1.aep', comp: 'Hero', props: 0, pairs: 0, keys: 0, duration: 0, fps: 25, layers: 0, sig: '', tails: 0, repeat: null }
           : { ok: true, version: '2.0.0', project: 'Campagna_Q1.aep', comp: 'Hero', props: 2, pairs: 2, keys: 4, duration: 0.6, fps: 25, layers: 2, sig: 'a', tails: this.tails, repeat: this.rp ? { name: this.rp.name, index: 1, mode: this.rp.params['Distribuzione'], count: this.rp.clones, threeD: this.rp.threeD } : null,
-            font: { n: 1, layer: 'Nuova collezione', font: 'Roboto Flex', wave: this.fvWave || null, axes: (this.fvAxes || (this.fvAxes = [{ tag: 'wght', name: 'Weight', min: 100, max: 1000, def: 400, value: 820, anim: true, at: true }, { tag: 'wdth', name: 'Width', min: 25, max: 151, def: 100, value: 112, anim: false, at: false }, { tag: 'slnt', name: 'Slant', min: -10, max: 0, def: 0, value: 0, anim: false, at: false }])) },
+            font: { n: 1, layer: 'Nuova collezione', font: 'Roboto Flex', wave: this.fvWave || null, fall: this.fvFall || null, falloffs: [{ index: 3, name: 'Falloff 1' }], axes: (this.fvAxes || (this.fvAxes = [{ tag: 'wght', name: 'Weight', min: 100, max: 1000, def: 400, value: 820, anim: true, at: true }, { tag: 'wdth', name: 'Width', min: 25, max: 151, def: 100, value: 112, anim: false, at: false }, { tag: 'slnt', name: 'Slant', min: -10, max: 0, def: 0, value: 0, anim: false, at: false }])) },
             expr: { n: 2, names: ['Palla sinistra', 'Palla destra'], prop: null, capture: { prop: 'Punto di ancoraggio', layer: 'Titolo', code: 'r = sourceRectAtTime();\n[r.left + r.width / 2, r.top + r.height / 2]', path: ['ADBE Transform Group', 'ADBE Anchor Point'] }, marks: [], fx: {} } };
         case 'inflect_fontSet': { const a = (this.fvAxes || []).find((x) => x.tag === args[0]); if (a) a.value = args[1]; return { ok: true, layers: 1 }; }
         case 'inflect_fontKey': return { ok: true, layers: 1 };
         case 'inflect_fontWave': this.fvWave = parse(args[0]); return { ok: true, layers: 1 };
         case 'inflect_fontWaveOff': this.fvWave = null; return { ok: true, layers: 1 };
+        case 'inflect_fontFall': { const P = parse(args[0]); this.fvFall = P.on ? { index: P.index || 3, name: 'Falloff 1', values: { ...((this.fvFall && this.fvFall.values) || {}), ...P.values } } : null; return { ok: true, layers: 1, index: 3, created: P.on && !P.index ? 'Falloff 1' : '' }; }
+        case 'inflect_fontFallSelect': return { ok: true, name: 'Falloff 1' };
         case 'inflect_exprApply': return { ok: true, layers: 2, skipped: 0, exprError: '' };
         case 'inflect_exprSetValue': case 'inflect_exprRemove': return { ok: true, layers: 2 };
         case 'inflect_tailUpdate': this.tails = args[2] ? 0 : this.tails; return { ok: true, added: this.tails, removed: 2, tails: this.tails, notes: [] };
@@ -4927,7 +4929,7 @@
   /* ====================================================== font variabili == */
   // Uno slider per asse, letto dal font del layer. Il rombo crea, aggiunge o toglie il keyframe al tempo corrente.
 
-  const FV = { st: null, key: '', drag: false, timer: null, sent: 0, waveKey: '', wavePrev: null };
+  const FV = { st: null, key: '', drag: false, timer: null, sent: 0, waveKey: '', wavePrev: null, fallKey: '', fallVals: null, fallTimer: null, fallSent: 0 };
   const DIAMOND = '<svg viewBox="0 0 10 10" aria-hidden="true"><path d="M5 1.2 8.8 5 5 8.8 1.2 5z"/></svg>';
   const SWAP = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 2.5 2.5 5 5 7.5M2.5 5h10M11 8.5l2.5 2.5-2.5 2.5M13.5 11h-10"/></svg>';
   const fvNum = (v) => String(Math.round(v * 100) / 100);
@@ -4948,7 +4950,7 @@
     const wait = 60 - (Date.now() - FV.sent);
     if (wait <= 0) go(); else FV.timer = setTimeout(go, wait);
   }
-  function fvRow(a) {
+  function fvRow(a, fall) {
     const pct = (v) => ((v - a.min) / (a.max - a.min || 1)) * 100;
     const key = h('button', { class: 'fvkey' + (a.anim ? ' anim' : '') + (a.at ? ' at' : ''), 'aria-pressed': a.anim ? 'true' : 'false',
       'aria-label': a.at ? `Togli il keyframe di ${a.name}` : `Aggiungi un keyframe a ${a.name}`,
@@ -4959,9 +4961,26 @@
     val.value = fvNum(a.value);
     const reset = h('button', { class: 'ibtn fvreset', 'aria-label': `Torna al default, ${fvNum(a.def)}`, 'data-tip': `Torna al default, ${fvNum(a.def)}` });
     reset.innerHTML = SWAP;
-    const range = h('input', { type: 'range', class: 'fvrange', min: a.min, max: a.max, step: fvStep(a), 'aria-label': a.name });
+    const range = h('input', { type: 'range', class: 'fvrange', min: a.min, max: a.max, step: fvStep(a), 'aria-label': fall ? `${a.name}, fuori dal falloff` : a.name });
     range.value = a.value;
-    const paint = (v) => { range.style.setProperty('--p', pct(v) + '%'); };
+    // Con il falloff acceso: secondo pomello (azzurro, vuoto) per il valore dentro il raggio.
+    let fval = null, range2 = null, band = null, val2 = null;
+    const paintBand = () => { if (!band) return; const x = pct(parseFloat(range.value)), y = pct(fval); band.style.left = Math.min(x, y) + '%'; band.style.width = Math.abs(x - y) + '%'; };
+    const paint = (v) => { range.style.setProperty('--p', pct(v) + '%'); paintBand(); };
+    if (fall) {
+      fval = FV.fallVals[a.tag] ?? a.value;
+      band = h('i', { class: 'fvband', 'aria-hidden': 'true' });
+      range2 = h('input', { type: 'range', class: 'fvrange fvrange2', min: a.min, max: a.max, step: fvStep(a), 'aria-label': `${a.name}, dentro il falloff`, 'data-tip': 'Valore dentro il falloff' });
+      range2.value = fval;
+      val2 = h('input', { type: 'number', class: 'fvval fvval2', min: a.min, max: a.max, step: fvStep(a), 'aria-label': `${a.name}, dentro il falloff`, 'data-tip': 'Valore dentro il falloff' });
+      val2.value = fvNum(fval);
+      const set2 = (v, now) => { fval = C.clamp(v, a.min, a.max); FV.fallVals[a.tag] = fval; range2.value = fval; val2.value = fvNum(fval); paintBand(); fvFallSend(now); };
+      range2.addEventListener('pointerdown', () => { FV.drag = true; });
+      range2.addEventListener('input', () => set2(parseFloat(range2.value), false));
+      range2.addEventListener('change', () => { FV.drag = false; set2(parseFloat(range2.value), true); });
+      val2.addEventListener('input', () => { if (!scrubbing) return; FV.drag = true; set2(parseFloat(val2.value) || 0, false); });
+      val2.addEventListener('change', () => { FV.drag = false; set2(parseFloat(val2.value) || 0, true); });
+    }
     paint(a.value);
     range.addEventListener('pointerdown', () => { FV.drag = true; });
     range.addEventListener('input', () => { const v = parseFloat(range.value); val.value = fvNum(v); paint(v); fvSend(a.tag, v, false); });
@@ -4973,8 +4992,8 @@
     for (let v = Math.ceil(a.min / step) * step; v <= a.max + 1e-9; v += step) ticks.append(h('i', { style: `left:${pct(v)}%` }));
     ticks.append(h('i', { class: 'def', style: `left:${pct(a.def)}%` }));
     return h('div', { class: 'fvrow' },
-      h('div', { class: 'fvtop' }, key, h('span', { class: 'fvtag', text: a.tag }), h('span', { class: 'fvname', text: a.name }), val, reset),
-      range, ticks,
+      h('div', { class: 'fvtop' }, key, h('span', { class: 'fvtag', text: a.tag }), h('span', { class: 'fvname', text: a.name }), val, val2, reset),
+      h('div', { class: 'fvtrack' + (fall ? ' two' : '') }, range, band, range2), ticks,
       h('div', { class: 'fvmm', 'aria-hidden': 'true' }, h('span', { text: fvNum(a.min) }), h('span', { text: fvNum(a.max) })));
   }
   function fvRender() {
@@ -4988,9 +5007,61 @@
     else if (f && f.n && !axes) msg = f.mixed ? 'I font dei layer selezionati non hanno assi in comune.' : `${f.font || 'Il font del layer'} non è un font variabile. Scegline uno nel pannello Carattere e qui compaiono i suoi assi.`;
     empty.textContent = msg; empty.hidden = !msg;
     $('#fvWaveSec').hidden = !axes;
-    const k = JSON.stringify(axes) + '|' + (f && f.layer);
-    if (k !== FV.key) { FV.key = k; box.innerHTML = ''; if (axes) axes.forEach((a) => box.append(fvRow(a))); }
+    const fall = axes && f.fall ? f.fall : null;
+    if (fall) FV.fallVals = { ...fall.values }; else FV.fallVals = null;
+    fvFallRender(axes ? f : null);
+    const k = JSON.stringify(axes) + '|' + (f && f.layer) + '|' + JSON.stringify(fall);
+    if (k !== FV.key) { FV.key = k; box.innerHTML = ''; if (axes) axes.forEach((a) => box.append(fvRow(a, !!fall))); }
     fvWaveRender();
+  }
+
+  /* --- falloff: gli stessi del Cloner, il pomello azzurro e' il valore dentro il raggio --- */
+  function fvFallSend(now) {
+    clearTimeout(FV.fallTimer);
+    const f = FV.st;
+    if (!f || !f.fall) return;
+    const go = async () => {
+      FV.fallSent = Date.now();
+      const r = await call('inflect_fontFall', { on: true, index: f.fall.index, values: FV.fallVals });
+      if (!r.ok) toast(r.error, 'err');
+    };
+    if (now) return go().then(() => poll(true));
+    const wait = 60 - (Date.now() - FV.fallSent);
+    if (wait <= 0) go(); else FV.fallTimer = setTimeout(go, wait);
+  }
+  async function fvFallSet(on, index, values) {
+    const r = await call('inflect_fontFall', { on, index, values });
+    if (!r.ok) toast(r.error, 'err');
+    else if (r.created) toast(`${r.created} creato al centro del testo. Spostalo o animalo nella comp.`);
+    FV.key = ''; poll(true);
+  }
+  function fvFallRender(f) {
+    const box = $('#fvFall');
+    if (!box) return;
+    if (!f) { box.hidden = true; FV.fallKey = ''; return; }
+    box.hidden = false;
+    const fall = f.fall, list = f.falloffs || [];
+    const k = JSON.stringify([fall && fall.index, list]);
+    if (k === FV.fallKey) return;
+    FV.fallKey = k;
+    box.innerHTML = '';
+    const sw = h('span', { class: 'livesw fvwsw' + (fall ? ' is-on' : ''), role: 'switch', tabindex: '0', 'aria-checked': fall ? 'true' : 'false', 'aria-label': 'Falloff', 'data-tip': 'Le lettere vicino al falloff cambiano valori, come le copie nel Cloner' }, h('span', { text: 'Falloff' }), h('i', { class: 'switch', 'aria-hidden': 'true' }));
+    const toggle = () => {
+      if (fall) return fvFallSet(false, 0, {});
+      // Si accende con un effetto visibile: il primo asse (Weight se c'e') va verso l'estremo piu' lontano.
+      const a = f.axes.find((x) => x.tag === 'wght') || f.axes[0];
+      const far = a.value - a.min < a.max - a.value ? a.max : a.min;
+      fvFallSet(true, list.length ? list[0].index : 0, { [a.tag]: far });
+    };
+    sw.addEventListener('click', toggle);
+    sw.addEventListener('keydown', (e) => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); toggle(); } });
+    box.append(sw);
+    if (!fall) { box.append(h('span', { class: 'faint grow', text: 'Le lettere vicino al falloff cambiano' })); return; }
+    const opts = list.map((x) => [String(x.index), x.name]).concat([['new', 'Nuovo falloff']]);
+    const pick = select(opts, String(fall.index), (v) => fvFallSet(true, v === 'new' ? 0 : Number(v), FV.fallVals), { tip: 'Quale falloff: anche quello del Cloner' });
+    const go = h('button', { class: 'btn ghost sm', text: 'Seleziona', 'data-tip': 'Seleziona il falloff nella comp, per spostarlo o animarlo' });
+    go.addEventListener('click', async () => { const r = await call('inflect_fontFallSelect', fall.index); if (!r.ok) toast(r.error, 'err'); poll(true); });
+    box.append(pick, h('span', { class: 'grow' }), go, h('p', { class: 'fvfallhint' }, h('i', { 'aria-hidden': 'true' }), 'Il pomello azzurro è il valore dentro il falloff'));
   }
 
   /* --- onda lettera per lettera --- */

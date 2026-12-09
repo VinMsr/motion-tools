@@ -1,4 +1,4 @@
-var MT_BUILD = "2.39.1-54471f67";
+var MT_BUILD = "2.39.2-4af43c71";
 function inflect_build() { return MT_BUILD; }
 /*
  * Curve \u00b7 host.jsx
@@ -7177,48 +7177,67 @@ function mt_fvBaseName(animator) {
     return String(animator.name).replace(/\s*\([^)]*\)\s*$/, "");
 }
 
-/* La proprieta' dell'asse dentro un animatore: per posizione (dai tag nel nome), poi per nome o matchName. */
+/*
+ * Gli assi stanno in otto posti fissi dell'animatore, matchName "ADBE Text VF Axis 1" ... "8".
+ * Un posto libero ha il nome vuoto; addVariableFontAxis(tag) riempie il primo libero e gli da' il nome
+ * "Font Axis Width" (col nome dell'asse). Il numero di proprieta' dell'animatore non cambia mai.
+ * Si cerca per nome; se il nome non basta (lingua, font), i tag nel nome dell'animatore dicono
+ * quale posto e' di quale asse, nell'ordine in cui sono stati aggiunti.
+ */
+function mt_fvSlots(animator) {
+    var out = [];
+    if (!animator) return out;
+    var g = animator.property("ADBE Text Animator Properties");
+    if (!g) return out;
+    for (var i = 1; i <= g.numProperties; i++) {
+        var p = g.property(i);
+        if (String(p.matchName).indexOf("ADBE Text VF Axis") === 0) out.push(p);
+    }
+    return out;
+}
+
 function mt_fvAxisProp(animator, axis) {
     if (!animator) return null;
-    var g = animator.property("ADBE Text Animator Properties");
-    if (!g) return null;
-    var tags = mt_fvTags(animator);
-    for (var t = 0; t < tags.length; t++) if (tags[t] === axis.tag && t + 1 <= g.numProperties) return g.property(t + 1);
+    var slots = mt_fvSlots(animator);
     var tag = String(axis.tag).toLowerCase(), nm = String(axis.name).toLowerCase();
-    for (var i = 1; i <= g.numProperties; i++) {
-        var p = g.property(i), pn = String(p.name).toLowerCase();
-        if (pn === nm || pn === tag || pn.indexOf("(" + tag + ")") >= 0) return p;
+    for (var i = 0; i < slots.length; i++) {
+        var pn = String(slots[i].name).toLowerCase();
+        if (!pn) continue;
+        if (pn === nm || pn === tag || pn.indexOf(" " + nm, pn.length - nm.length - 1) >= 0 || pn.indexOf("(" + tag + ")") >= 0) return slots[i];
     }
+    var tags = mt_fvTags(animator), used = [];
+    for (var u = 0; u < slots.length; u++) if (String(slots[u].name)) used.push(slots[u]);
+    for (var t = 0; t < tags.length; t++) if (tags[t].toLowerCase() === tag && used[t]) return used[t];
     return null;
 }
 
-/* Elenco delle proprieta' di un animatore, per i messaggi d'errore: aiuta a capire cosa ha creato After Effects. */
+/* Elenco delle proprieta' di un animatore, per i messaggi d'errore. */
 function mt_fvDescribe(animator) {
-    var out = [];
-    try {
-        var g = animator.property("ADBE Text Animator Properties");
-        for (var i = 1; i <= g.numProperties; i++) out.push(g.property(i).name + " [" + g.property(i).matchName + "]");
-    } catch (e) {}
-    return out.length ? out.join(", ") : "nessuna";
+    var slots = mt_fvSlots(animator), out = [];
+    for (var i = 0; i < slots.length; i++) out.push((slots[i].name || "(libero)") + " [" + slots[i].matchName + "]");
+    return out.length ? out.join(", ") : "nessun posto per gli assi";
 }
 
 function mt_fvGetAxisProp(layer, animName, axis) {
     var an = mt_fvGetAnimator(layer, animName);
     var p = mt_fvAxisProp(an, axis);
     if (p) return p;
-    var g = an.property("ADBE Text Animator Properties");
-    var before = g.numProperties;
-    var tags = mt_fvTags(an);
-    while (tags.length < before) tags.push("-");
-    tags.length = before;
-    g.addVariableFontAxis(axis.tag);
+    var before = [], slots = mt_fvSlots(an), tags = mt_fvTags(an);
+    for (var i = 0; i < slots.length; i++) before.push(String(slots[i].name));
+    an.property("ADBE Text Animator Properties").addVariableFontAxis(axis.tag);
     an = mt_fvFindAnimator(layer, animName);
-    g = an.property("ADBE Text Animator Properties");
-    if (g.numProperties !== before + 1) throw new Error("After Effects non ha aggiunto l'asse " + axis.tag + " all'animatore. Propriet\u00e0 nell'animatore: " + mt_fvDescribe(an));
-    tags.push(axis.tag);
+    slots = mt_fvSlots(an);
+    var hit = -1;
+    for (var k = 0; k < slots.length; k++) if (String(slots[k].name) && !before[k]) { hit = k; break; }
+    if (hit < 0) throw new Error("After Effects non ha aggiunto l'asse " + axis.tag + " all'animatore. Posti degli assi: " + mt_fvDescribe(an));
+    // Il tag nel nome dell'animatore, nell'ordine dei posti occupati: serve se il nome del posto non basta.
+    var n = 0;
+    for (var q = 0; q < hit; q++) if (before[q]) n++;
+    while (tags.length < n) tags.push("-");
+    tags.splice(n, 0, axis.tag);
     an.name = mt_fvBaseName(an) + " (" + tags.join(", ") + ")";
     an = mt_fvFindAnimator(layer, animName);
-    return an.property("ADBE Text Animator Properties").property(before + 1);
+    return mt_fvSlots(an)[hit];
 }
 
 function mt_fvKeyAt(p, t, fd) {
@@ -7269,6 +7288,8 @@ function mt_fontState(comp) {
     }
     o.axes = axes;
     try { o.wave = mt_fvWaveRead(lay, axes); } catch (eW) { o.wave = null; }
+    try { o.fall = mt_fvFallRead(lay, axes); } catch (eF) { o.fall = null; }
+    try { o.falloffs = mt_fvFalloffs(comp); } catch (eL) { o.falloffs = []; }
     return o;
 }
 
@@ -7440,6 +7461,131 @@ function mt_fvWaveRead(layer, axes) {
         o.loop = !!off.expression;
     }
     return o;
+}
+
+/* --------------------------------------------------------- falloff -- */
+/*
+ * Gli stessi falloff del Cloner (livelli forma con il commento MT_FALLOFF). Sul layer di testo:
+ *   - un Controllo livello "Motion Tools · Falloff" che punta al falloff (si puo' rinominare il falloff);
+ *   - un animatore "Motion Tools · Falloff" con i valori degli assi dentro il raggio e un selettore
+ *     espressione: per ogni lettera la quantita' viene da mtFall, lo stesso calcolo del Cloner.
+ * Un'espressione non conosce la posizione vera di ogni lettera: la si stima dividendo la larghezza
+ * del testo per il numero di caratteri. Su una riga va bene, su piu' righe e' approssimata.
+ */
+var MT_FV_FALL = "Motion Tools · Falloff";
+
+function mt_fvFalloffs(comp) {
+    var out = [];
+    for (var i = 1; i <= comp.numLayers; i++) if (mt_isFalloff(comp.layer(i))) out.push({ index: i, name: comp.layer(i).name });
+    return out;
+}
+
+function mt_fvFallEffect(layer) {
+    var fx = layer.property("ADBE Effect Parade");
+    if (!fx) return null;
+    for (var i = 1; i <= fx.numProperties; i++) if (fx.property(i).name === MT_FV_FALL) return fx.property(i);
+    return null;
+}
+
+function mt_fvFallExpr() {
+    return ['var F = effect("' + MT_FV_FALL + '")(1);',
+        'var i = textIndex - 1;',
+        'var r = sourceRectAtTime(time, false);',
+        'var n = Math.max(1, textTotal);',
+        'var wp = toWorld([r.left + r.width * (textIndex - 0.5) / n, r.top + r.height / 2]);']
+        .concat(MT_X.fall, ['F ? mtFall(F, wp, 0) * 100 : 0;']).join("\n");
+}
+
+/* Stato del falloff sul layer: a quale falloff punta e i valori degli assi dentro il raggio. */
+function mt_fvFallRead(layer, axes) {
+    var an = mt_fvFindAnimator(layer, MT_FV_FALL), e = mt_fvFallEffect(layer);
+    if (!an || !e) return null;
+    var o = { index: 0, name: "", values: {} };
+    try { o.index = Number(e.property(1).value) || 0; } catch (eI) {}
+    try { if (o.index) o.name = layer.containingComp.layer(o.index).name; } catch (eN) {}
+    for (var i = 0; i < axes.length; i++) {
+        var p = mt_fvAxisProp(an, axes[i]);
+        if (p) o.values[axes[i].tag] = Number(p.value);
+    }
+    return o;
+}
+
+/*
+ * P: { on, index, values: { wght: 900, ... } }. index 0 = crea un falloff nuovo sul testo.
+ * Gli assi senza valore restano come sono; un asse col valore uguale a quello fuori non cambia nulla.
+ */
+function inflect_fontFall(json) {
+    try {
+        var P = inflect_parse(json);
+        var comp = inflect_activeComp();
+        var L = mt_fvTextLayers(comp), n = 0, created = "";
+        if (!L.length) return inflect_err("Seleziona un layer di testo.");
+        mt_begin("Falloff sul testo");
+        if (!P.on) {
+            for (var r = 0; r < L.length; r++) {
+                var a0 = mt_fvFindAnimator(L[r], MT_FV_FALL); if (a0) a0.remove();
+                var e0 = mt_fvFallEffect(L[r]); if (e0) e0.remove();
+                n++;
+            }
+            mt_end();
+            return inflect_ok({ layers: n });
+        }
+        var idx = Math.round(Number(P.index) || 0);
+        if (!idx || !mt_isFalloff(comp.layer(idx))) {
+            var res = inflect_parse(inflect_falloffCreate(1, 0));
+            if (!res.ok) throw new Error(res.error);
+            idx = res.index; created = res.name;
+            // Al centro del primo layer di testo, cosi' si vede subito.
+            try {
+                var F = comp.layer(idx), t0 = L[0].property("ADBE Transform Group").property("ADBE Position").value;
+                F.property("ADBE Transform Group").property("ADBE Position").setValue([t0[0], t0[1], t0.length > 2 ? t0[2] : 0]);
+                var sr = L[0].sourceRectAtTime(comp.time, false), d = Math.max(80, Math.round(sr.height * 2));
+                mt_set(F, "Dimensione", [d, d], comp.time);
+            } catch (eP) {}
+        }
+        for (var i = 0; i < L.length; i++) {
+            var lay = L[i];
+            var axes = mt_fvAxes(lay);
+            if (!axes || !axes.length) continue;
+            var e = mt_fvFallEffect(lay);
+            if (!e) { var add = lay.property("ADBE Effect Parade").addProperty("ADBE Layer Control"); add.name = MT_FV_FALL; e = mt_fvFallEffect(lay); }
+            e.property(1).setValue(comp.layer(idx).index);
+            var fresh = !mt_fvFindAnimator(lay, MT_FV_FALL);
+            mt_fvGetAnimator(lay, MT_FV_FALL);
+            if (fresh) {
+                mt_fvSelectors(mt_fvFindAnimator(lay, MT_FV_FALL)).addProperty("ADBE Text Expressible Selector");
+                var sel = mt_fvSelectors(mt_fvFindAnimator(lay, MT_FV_FALL)).property(1);
+                try { sel.property("ADBE Text Range Type2").setValue(1); } catch (eB) {}
+                sel.property("ADBE Text Expressible Amount").expression = mt_fvFallExpr();
+            }
+            var V = P.values || {};
+            for (var tag in V) {
+                if (!V.hasOwnProperty(tag)) continue;
+                var ax = mt_fvAxisFind(axes, tag);
+                if (!ax) continue;
+                var p = mt_fvGetAxisProp(lay, MT_FV_FALL, ax);
+                var v = inflect_clamp(Number(V[tag]), ax.min, ax.max);
+                if (p.numKeys > 0) p.setValueAtTime(comp.time, v); else p.setValue(v);
+            }
+            n++;
+        }
+        mt_end();
+        if (!n) return inflect_err("I layer selezionati non hanno un font variabile.");
+        return inflect_ok({ layers: n, index: idx, created: created });
+    } catch (e) { mt_end(); return inflect_err(e); }
+}
+
+/* Seleziona il falloff nella comp, per spostarlo o animarlo. */
+function inflect_fontFallSelect(index) {
+    try {
+        var comp = inflect_activeComp();
+        var F = comp ? comp.layer(Math.round(index)) : null;
+        if (!F || !mt_isFalloff(F)) return inflect_err("Il falloff non c'è più.");
+        var sel = comp.selectedLayers;
+        for (var i = 0; i < sel.length; i++) sel[i].selected = false;
+        F.selected = true;
+        return inflect_ok({ name: F.name });
+    } catch (e) { return inflect_err(e); }
 }
 /* ------------------------------------------- libreria delle espressioni -- */
 /*
