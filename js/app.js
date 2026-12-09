@@ -611,23 +611,19 @@
     return (c.name + ' ' + (c.group || '') + ' ' + (c.notes || '')).toLowerCase().includes(q);
   }
 
+  // Curve salvate, dentro la scheda Curve: una scheda per libreria. Con la ricerca si vedono tutte.
+  const LIB_TABS = { brand: 'Team', user: 'Le mie', project: 'Progetto', preset: 'Preset' };
+  try { S.libTab = localStorage.getItem('mt.libTab') || 'brand'; } catch (e) { S.libTab = 'brand'; }
+  if (!LIB_TABS[S.libTab]) S.libTab = 'brand';
   function renderLibrary() {
-    const brandTitle = $('#brandTitle');
-    brandTitle.textContent = 'Team';
-    if (S.brand.locked) {
-      const s = document.createElement('span');
-      s.className = 'lock';
-      s.textContent = 'bloccata';
-      brandTitle.appendChild(s);
-    }
-    const sh = S.shared;
-    $('#brandSub').textContent = !sh ? ''
-      : sh.isDefault ? 'Solo su questo computer: scegli una cartella dal menu'
-      : `Cartella ${sh.folderName}`;
-    $('#brandSub').dataset.tip = sh ? (sh.isDefault ? 'Scegli una cartella condivisa dal menu per usarla con il team. ' : '') + sh.folder : '';
-    $('#projectSub').textContent = S.projectName || '';
-    $('#projectSub').dataset.tip = 'Curve salvate dentro il file di progetto: viaggiano con il .aep';
-
+    const sh = S.shared, tab = S.libTab, q = !!S.search;
+    const sub = $('#libSub');
+    sub.textContent = q ? '' : tab === 'brand' ? (!sh ? '' : (sh.isDefault ? 'Solo su questo computer: scegli una cartella dal menu' : `Cartella ${sh.folderName}`) + (S.brand.locked ? ', bloccata' : ''))
+      : tab === 'project' ? (S.projectName ? `Salvate in ${S.projectName}, viaggiano con il file` : '') : '';
+    sub.hidden = !sub.textContent;
+    sub.dataset.tip = tab === 'brand' && sh ? sh.folder : '';
+    $$('#libTabs button').forEach((b) => { const on = b.dataset.lib === tab; b.classList.toggle('is-on', on); b.setAttribute('aria-checked', on); });
+    const m = $('[data-act="libmenu"]'); if (m) m.hidden = tab === 'preset' && !q;
     const cnt = (id, n) => { const el = $(id); if (el) el.textContent = n ? String(n) : ''; };
     cnt('#cntBrand', S.brand.curves.length); cnt('#cntUser', S.user.curves.length); cnt('#cntProject', S.project.curves.length); cnt('#cntPreset', S.presets.length);
     renderList($('#listBrand'), 'brand', S.brand.curves,
@@ -636,6 +632,25 @@
       'Vuota. Le curve salvate qui viaggiano con il file .aep.');
     renderList($('#listUser'), 'user', S.user.curves, 'Vuota. Premi Salva per tenere una curva in tutti i progetti.');
     renderList($('#listPreset'), 'preset', S.presets, '');
+    // Con la ricerca: tutte le librerie che hanno risultati, ognuna col suo nome. Senza: solo la scheda scelta.
+    $$('#secLib .liblist').forEach((L) => {
+      const has = !!L.querySelector('.item');
+      L.hidden = q ? !has : L.dataset.lib !== tab;
+      L.dataset.title = q ? LIB_TABS[L.dataset.lib] : '';
+    });
+    if (q && !$$('#secLib .liblist').some((L) => !L.hidden)) { const L = $('#listBrand'); L.hidden = false; L.dataset.title = ''; L.innerHTML = '<div class="empty">Nessuna curva con questo nome.</div>'; }
+  }
+  $$('#libTabs button').forEach((b) => b.addEventListener('click', () => {
+    S.libTab = b.dataset.lib; try { localStorage.setItem('mt.libTab', S.libTab); } catch (e) {}
+    S.search = ''; $('#search').value = ''; renderLibrary();
+  }));
+  function openLibTab(t) {
+    showView('curve'); S.libTab = t; S.search = ''; $('#search').value = ''; renderLibrary();
+    const sec = $('#secLib'); sec.open = true; requestAnimationFrame(() => sec.scrollIntoView({ block: 'start' }));
+  }
+  function libMenu(b) {
+    const t = S.libTab;
+    if (t === 'brand') teamMenu(b); else if (t === 'user' || t === 'project') simpleMenu(b, t);
   }
 
   function renderList(box, lib, curves, emptyHtml) {
@@ -677,20 +692,7 @@
       } else {
         it.appendChild(document.createElement('span'));
       }
-      if (active) {
-        // La curva aperta si allarga: grafico grande, poi Apri in Curve e Applica.
-        it.classList.add('is-open');
-        const big = document.createElement('div');
-        big.className = 'itembig';
-        big.appendChild(thumb(c, 300, 56));
-        const acts = document.createElement('div');
-        acts.className = 'itemacts';
-        acts.innerHTML = '<span class="faint">Doppio clic o <span class="kc">↵</span> applica</span><span class="grow"></span><button class="btn sm" data-lib-open>Apri in Curve</button><button class="btn sm primary" data-lib-apply>Applica</button>';
-        acts.querySelector('[data-lib-open]').addEventListener('click', (e) => { e.stopPropagation(); showView('curve'); });
-        acts.querySelector('[data-lib-apply]').addEventListener('click', (e) => { e.stopPropagation(); apply(); });
-        it.append(big, acts);
-      }
-      it.addEventListener('click', () => { if (active) return; setCurve(c, { lib, id: c.id }); });
+      it.addEventListener('click', () => { setCurve(c, { lib, id: c.id }); renderLibrary(); });
       it.addEventListener('dblclick', () => { setCurve(c, { lib, id: c.id }); apply(); });
       it.addEventListener('keydown', (e) => { if (e.key === 'Enter') { setCurve(c, { lib, id: c.id }); apply(); } });
       it.addEventListener('contextmenu', (e) => { e.preventDefault(); if (lib !== 'preset') itemMenu(it, lib, c, e); });
@@ -1338,11 +1340,10 @@
     const tools = ['align', 'utility', 'repeat', 'audit', 'text', 'team', 'notes', 'font', 'expr'].includes(name);
     $('#app').classList.toggle('tools-view', tools);
     $('#app').classList.toggle('audit-view', name === 'audit');
-    $('#app').classList.toggle('lib-view', name === 'library');
     $$('.tab').forEach((t) => t.classList.toggle('is-on', t.dataset.view === name));
     const onTab = $(`.tab[data-view="${name}"]`);
     if (onTab) requestAnimationFrame(() => { try { onTab.scrollIntoView({ block: 'nearest', inline: 'nearest' }); } catch (e) {} });
-    $$('.view').forEach((v) => v.classList.toggle('is-on', v.dataset.view === name || (!tools && !isNarrow() && v.dataset.view === 'library')));
+    $$('.view').forEach((v) => v.classList.toggle('is-on', v.dataset.view === name));
     if (name === 'curve') requestAnimationFrame(() => { editor.render(); drawSpacing(); });
     if (name === 'utility') { rulerKey = ''; refreshRuler(); }
     if (name === 'repeat') { repShown = null; if (S.ae) renderRepeatState(S.ae.repeat); poll(true); }
@@ -1378,7 +1379,7 @@
     try { last = JSON.parse(localStorage.getItem('mt.groupView') || '{}'); } catch (er) {}
     const first = (GROUPS.find((x) => x[0] === id) || [])[2];
     let v = last[id] || first;
-    if (v === 'library' && !isNarrow()) v = 'curve';
+    if (!$(`.view[data-view="${v}"]`)) v = first;
     showView(v);
   }));
   (function tabsFit() {
@@ -1400,7 +1401,7 @@
   })();
   addEventListener('resize', () => {
     const cur = $('.tab.is-on').dataset.view;
-    showView(cur === 'library' && !isNarrow() ? 'curve' : cur);
+    showView(cur);
   });
 
   /* ------------------------------------------------------------- toast -- */
@@ -1451,6 +1452,7 @@
       case 'save-brand': saveTo('brand'); break;
       case 'import-brand': importInto('brand'); break;
       case 'brandmenu': teamMenu(b); break;
+      case 'libmenu': e.preventDefault(); e.stopPropagation(); libMenu(b); break;
       case 'projectmenu': simpleMenu(b, 'project'); break;
       case 'usermenu': simpleMenu(b, 'user'); break;
       case 'speed-reset': setSpeed(0); break;
@@ -3203,7 +3205,7 @@
 
     const cv = $('#tmCurves');
     cv.textContent = '';
-    if (!T.curves.length) empty(cv, 'Dalla Libreria, Copia nel team', 'Apri Libreria', () => showView(isNarrow() ? 'library' : 'curve'));
+    if (!T.curves.length) empty(cv, 'In Curve, Curve salvate, Copia nel team', 'Apri Curve', () => openLibTab('brand'));
     T.curves.slice(0, 6).forEach((c) => {
       const it = h('button', { class: 'tmcurve', 'data-tip': 'Apri nella scheda Curve' });
       it.append(thumb(c, 32, 20));
@@ -3212,7 +3214,7 @@
       it.addEventListener('click', () => { setCurve(c, { lib: 'brand', id: c.id }); showView('curve'); });
       add(cv, it);
     });
-    if (T.curves.length > 6) add(cv, h('p', { class: 'hint', text: `Altre ${T.curves.length - 6} nella Libreria.` }));
+    if (T.curves.length > 6) add(cv, h('p', { class: 'hint', text: `Altre ${T.curves.length - 6} in Curve, sotto Curve salvate.` }));
 
     const ls = $('#tmLists');
     ls.textContent = '';
@@ -4910,7 +4912,7 @@
       case 'tm-later': try { localStorage.setItem('mt.teamLater', '1'); } catch (e) {} $('#tmSetup').hidden = true; toast('La libreria resta su questo computer. La cartella condivisa la scegli dal menu con i tre puntini.'); break;
       case 'tm-palette': e.preventDefault(); paletteSheet(null); break;
       case 'tm-master-add': e.preventDefault(); masterSheet(null); break;
-      case 'tm-lib': e.preventDefault(); showView(isNarrow() ? 'library' : 'curve'); break;
+      case 'tm-lib': e.preventDefault(); openLibTab('brand'); break;
       case 'tm-folder': call('inflect_teamChoose').then((r) => { if (r.ok && !r.cancelled) { loadTeam(); toast(`Libreria di team in ${r.folderName}.`); } else if (!r.ok) toast(r.error, 'err'); }); break;
       default: break;
     }
@@ -5453,7 +5455,7 @@
   loadUser();
   let startView = 'curve';
   try { startView = localStorage.getItem('mt.view') || 'curve'; } catch (e) {}
-  if (!$(`.view[data-view="${startView}"]`) || (startView === 'library' && !isNarrow())) startView = 'curve';
+  if (!$(`.view[data-view="${startView}"]`)) startView = 'curve';
   showView(startView);
   checkBuild();
   poll(true);
