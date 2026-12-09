@@ -1362,3 +1362,10 @@ input.exsearch { margin: 0 12px 8px; width: calc(100% - 24px); }
 .exfval { width: 48px; text-align: right; color: var(--muted); flex: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .exsheet .actions { display: flex; align-items: center; gap: 4px; }
 .exsheet .actions .seg { flex: none; }
+.exprop { display: flex; align-items: center; gap: 8px; }
+.exprop .muted { width: 40px; flex: none; }
+.exprop .select { flex: 1; min-width: 0; }
+.exsheet label.exprop { display: flex; grid-template-columns: none; }
+.vhead .addbtn { display: inline-flex; align-items: center; gap: 4px; padding: 0 8px 0 6px; color: var(--muted); }
+.vhead .addbtn svg { width: 12px; height: 12px; stroke: currentColor; fill: none; stroke-width: 1.5; }
+.vhead .addbtn:hover { color: var(--strong); }

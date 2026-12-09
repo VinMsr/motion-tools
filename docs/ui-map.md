@@ -103,6 +103,7 @@ Il testo bianco sull'azzurro si ferma a 2,63:1, quindi sul blu il testo è sempr
 | Riga aperta: campi e Applica | C | `exRow()`. Numeri = Controlli cursore "Nome · Campo", scelte e testi scritti nel codice. `inflect_exprApply` |
 | "Su 2 layer", Togli | C | Riconosciuta dalla riga "// Motion Tools: {...}". I campi cambiano tutti i layer: `inflect_exprSetValue`, Togli = `inflect_exprRemove` |
 | Menu della riga | C | `exMenu()`: Modifica il codice (o una copia), Duplica nelle mie, Copia nel team, Copia il codice, Elimina |
+| Nuova | C | `#exNewBtn`, `exNew()`: la stessa finestra di Salva, parte dal riquadro per incollare. "Va su" sceglie la proprietà (`EX_TARGETS`) |
 | Finestra Salva | C | `exSheet()`: tocchi numeri e testi del codice (`exTokens()`), i nomi si propongono dalle variabili (`exGuess()`), loopOut diventa una scelta |
 
 ## Cloner, nuovo

@@ -1,4 +1,4 @@
-var MT_BUILD = "2.39.1-5a839f28";
+var MT_BUILD = "2.39.1-4434d584";
 function inflect_build() { return MT_BUILD; }
 /*
  * Curve \u00b7 host.jsx

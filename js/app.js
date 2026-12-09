@@ -5203,7 +5203,7 @@
     box.innerHTML = '';
     const list = exList(EX.tab).filter((it) => !q || it.name.toLowerCase().includes(q) || (it.target && it.target.label.toLowerCase().includes(q)));
     if (!list.length) {
-      add(box, h('p', { class: 'hint exempty', text: q ? 'Nessuna espressione con questo nome.' : EX.tab === 'user' ? 'Seleziona nella timeline una proprietà con un’espressione: in alto compare Salva.' : 'Nessuna espressione del team. Salvane una e scegli Team.' }));
+      add(box, h('p', { class: 'hint exempty', text: q ? 'Nessuna espressione con questo nome.' : EX.tab === 'user' ? 'Premi Nuova e incolla il codice, oppure seleziona in timeline una proprietà con un’espressione e premi Salva.' : 'Nessuna espressione del team. Salvane una e scegli Team.' }));
       return;
     }
     list.forEach((it) => box.append(exRow(it, applied[it.id])));
@@ -5327,8 +5327,24 @@
     used.add(n);
     return n;
   }
+  // Proprieta' su cui va un'espressione nuova. "Quella selezionata" la decide la timeline quando applichi.
+  const EX_TARGETS = [
+    ['any', 'Quella selezionata in timeline', null],
+    ['pos', 'Posizione', ['ADBE Transform Group', 'ADBE Position']],
+    ['anchor', 'Punto di ancoraggio', ['ADBE Transform Group', 'ADBE Anchor Point']],
+    ['scale', 'Scala', ['ADBE Transform Group', 'ADBE Scale']],
+    ['rot', 'Rotazione', ['ADBE Transform Group', 'ADBE Rotate Z']],
+    ['opa', 'Opacità', ['ADBE Transform Group', 'ADBE Opacity']],
+    ['text', 'Testo sorgente', ['ADBE Text Properties', 'ADBE Text Document']],
+  ];
   function exSheet(o) {
     const wrap = $('#modal'); wrap.innerHTML = '';
+    // Proprieta': una della lista, oppure quella letta dalla timeline se non e' nella lista.
+    const opts = EX_TARGETS.map((t) => [t[0], t[1]]);
+    let tgt = o.target || null, tkey = 'any';
+    if (tgt) { const hit = EX_TARGETS.find((t) => t[2] && t[2].join('/') === tgt.path.join('/')); if (hit) tkey = hit[0]; else { opts.splice(1, 0, ['own', tgt.label]); tkey = 'own'; } }
+    const own = tgt;
+    const tsel = select(opts, tkey, (v) => { tkey = v; });
     let code = o.code; const marks = new Map();
     if (o.marks) for (const at in o.marks) marks.set(Number(at), { name: o.marks[at].name, options: o.marks[at].options });
     const f = h('form', { class: 'sheet exsheet' });
@@ -5342,6 +5358,7 @@
     if (o.item) destSeg.hidden = true;
     const drawFields = (toks) => {
       fields.innerHTML = '';
+      if (!code.trim()) return;
       const on = toks.filter((t) => marks.has(t.at));
       if (!on.length) { fields.append(h('p', { class: 'hint', text: 'Nessun valore scelto: si salva così com’è.' })); return; }
       on.forEach((t) => {
@@ -5381,16 +5398,18 @@
     const cancel = h('button', { type: 'button', class: 'btn ghost', text: 'Annulla' });
     cancel.addEventListener('click', closeSheet);
     const act = h('div', { class: 'actions' }, destSeg, h('span', { class: 'grow' }), cancel, h('button', { type: 'submit', class: 'btn primary', text: 'Salva' }));
-    add(f, h('h3', { text: o.item ? 'Modifica l’espressione' : 'Salva l’espressione' }),
+    add(f, h('h3', { text: o.item ? 'Modifica l’espressione' : o.isNew ? 'Nuova espressione' : 'Salva l’espressione' }),
       o.from ? h('p', { class: 'hint', text: `Da ${o.from}` }) : null,
       name,
-      h('div', { class: 'exsheethead' }, h('span', { class: 'muted', text: 'Tocca i valori che vuoi cambiare dal pannello' }), editBtn),
+      h('label', { class: 'exprop' }, h('span', { class: 'muted', text: 'Va su' }), tsel),
+      h('div', { class: 'exsheethead' }, h('span', { class: 'muted', text: o.isNew ? 'Incolla il codice, poi tocca i valori da cambiare' : 'Tocca i valori che vuoi cambiare dal pannello' }), editBtn),
       box, ta, fields, act);
     f.addEventListener('submit', async (e) => {
       e.preventDefault();
       if (!ta.hidden) { code = ta.value; ta.hidden = true; box.hidden = false; }
       const nm = name.value.trim();
       if (!nm) { name.focus(); return toast('Dai un nome all’espressione.', 'err'); }
+      if (!code.trim()) { ta.hidden = false; box.hidden = true; ta.focus(); return toast('Incolla il codice dell’espressione.', 'err'); }
       // I valori scelti diventano segnaposto, dall'ultimo al primo cosi' le posizioni restano giuste.
       const toks = exTokens(code).filter((t) => marks.has(t.at)).sort((a, b) => b.at - a.at);
       let tpl = code.replace(/^\/\/ Motion Tools: .*\n/, ''); const shift = code.length - tpl.length;
@@ -5404,7 +5423,9 @@
       });
       const names = new Set();
       for (const x of fl) { if (names.has(x.name)) return toast(`Due campi si chiamano ${x.name}: cambia uno dei due nomi.`, 'err'); names.add(x.name); }
-      const item = { id: o.item ? o.item.id : C.uid(), name: nm, target: o.target || null, code: tpl, fields: fl };
+      const T = EX_TARGETS.find((t) => t[0] === tkey);
+      const target = tkey === 'own' ? own : T && T[2] ? { label: T[1], path: T[2] } : null;
+      const item = { id: o.item ? o.item.id : C.uid(), name: nm, target, code: tpl, fields: fl };
       closeSheet();
       const put = (L) => { const i = L.findIndex((x) => x.id === item.id); if (i >= 0) L[i] = item; else L.push(item); };
       const ok = dest === 'team' ? await mutateTeam((T) => { T.expressions = T.expressions || []; put(T.expressions); }) : await exSaveUser((L) => { put(L); return L; });
@@ -5412,8 +5433,15 @@
     });
     wrap.append(f); wrap.hidden = false;
     draw();
+    // Nuova: si parte dal riquadro per incollare. Con Fatto il codice diventa quello da toccare.
+    if (o.isNew) { ta.placeholder = 'Incolla qui l’espressione'; ta.hidden = false; box.hidden = true; editBtn.textContent = 'Fatto'; }
     setTimeout(() => name.focus(), 0);
   }
+  function exNew() {
+    const p = EX.st && EX.st.prop;
+    exSheet({ code: '', isNew: true, target: p ? { label: p.name, path: p.path } : null, where: EX.tab === 'team' ? 'team' : 'user' });
+  }
+  $('#exNewBtn').addEventListener('click', exNew);
   $('#exSearch').addEventListener('input', (e) => { EX.q = e.target.value.trim(); exListRender(); });
   window.MT_EX = { exTokens, exRender, exLiteral, EX_BUILTIN };
 

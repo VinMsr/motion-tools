@@ -1,6 +1,8 @@
 Motion Tools 2.39.1
 - Font: corretto l'errore "Il font dei layer selezionati non ha l'asse". Il pannello cercava la proprietà dell'asse per nome, e After Effects la chiama in modo diverso a seconda della lingua e del font. Ora la ritrova per posizione: i tag degli assi sono scritti nel nome dell'animatore, per esempio "Motion Tools · Assi (wght, wdth)".
 - Font: con più layer selezionati legge gli assi di ogni font e mostra solo quelli che hanno tutti.
+- Espressioni: c'è il pulsante Nuova, per crearne una da zero. Dai un nome, scegli su che proprietà va (Posizione, Rotazione, Testo sorgente… o quella selezionata in timeline), incolla il codice e premi Fatto. Poi tocchi i valori da cambiare dal pannello, come quando salvi un'espressione dalla timeline.
+- Espressioni: anche quando salvi o modifichi un'espressione puoi cambiare la proprietà su cui va.
 - Se un asse non si riesce ad aggiungere, il messaggio dice quali assi ha letto dal font e cosa ha creato After Effects, così si capisce subito dove sta il problema.
 
 Motion Tools 2.39.0
