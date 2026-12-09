@@ -71,3 +71,27 @@ test('Colori: seleziona i layer che usano un colore', () => {
   call('inflect_colorsSelect', 'comp', '#C9A44C');
   assert(comp._layers.filter((l) => l.selected).map((l) => l.name).join() === 'Logo', 'solo Logo');
 });
+
+test('Colori: ignora proprieta\' mai usate, effetti spenti, livelli guida e falloff', () => {
+  const { ctx, comp, makeLayer, T, call } = setup();
+  const rosso = [1, 0, 0, 1];
+  // Animatore di testo con tutte le proprieta' pronte, come in After Effects: Fill Color mai toccato.
+  const fill = color(T.property('ADBE Text Properties').property('ADBE Text Animators').addProperty('ADBE Text Animator').property('ADBE Text Animator Properties').property('ADBE Text Fill Color'), rosso.slice());
+  fill.isModified = false;
+  // Effetto spento.
+  const X = makeLayer(comp, 'Spento', 'shape'); comp._layers.push(X);
+  const fx = X.property('ADBE Effect Parade').addProperty('ADBE Fill'); fx.canSetEnabled = true; fx.enabled = false;
+  color(fx.property('ADBE Fill-0002'), rosso.slice());
+  // Livello guida e falloff.
+  const G = makeLayer(comp, 'Guida', 'shape'); G.guideLayer = true; comp._layers.push(G);
+  color(G.property('ADBE Root Vectors Group').property('ADBE Vector Group').property('ADBE Vectors Group').property('ADBE Vector Graphic - Stroke').property('ADBE Vector Stroke Color'), rosso.slice());
+  [T, X, G].forEach((l) => { l._root._kids.forEach((k) => { delete k._parentRef; }); });
+  const tree = (L) => { const fix = (g, d) => { g.propertyDepth = d; if (g._kids.length) g.propertyType = 6214; g.propertyGroup = (n) => { let q = g; for (let i = 0; i < (n || 1); i++) q = q === L ? L : (q._parentRef || L); return q; }; for (const k of g._kids) { k._parentRef = g; fix(k, d + 1); } }; for (const k of L._root._kids) { k._parentRef = L; fix(k, 1); } L.propertyDepth = 0; Object.defineProperty(L, 'numProperties', { get: () => L._root._kids.length, configurable: true }); const o = L.property.bind(L); L.property = (x) => typeof x === 'number' ? L._root._kids[x - 1] : o(x); };
+  [X, G].forEach(tree);
+  const fixT = (g, d) => { g.propertyDepth = d; if (g._kids.length) g.propertyType = 6214; g.propertyGroup = (n) => { let q = g; for (let i = 0; i < (n || 1); i++) q = q === T ? T : (q._parentRef || T); return q; }; for (const k of g._kids) { k._parentRef = g; fixT(k, d + 1); } };
+  for (const k of T._root._kids) { k._parentRef = T; fixT(k, 1); }
+  const r = call('inflect_colorsRead', 'comp');
+  assert(!r.colors.find((c) => c.hex === '#FF0000'), 'nessun rosso fantasma: ' + JSON.stringify(r.colors.map((c) => [c.hex, c.kinds])));
+  fill.isModified = true;
+  assert(call('inflect_colorsRead', 'comp').colors.find((c) => c.hex === '#FF0000'), 'il colore dell\'animatore conta quando e\' usato');
+});

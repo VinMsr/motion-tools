@@ -1,4 +1,4 @@
-var MT_BUILD = "2.41.0-009020af";
+var MT_BUILD = "2.41.1-e1992388";
 function inflect_build() { return MT_BUILD; }
 /*
  * Curve \u00b7 host.jsx
@@ -7928,6 +7928,7 @@ function mt_colHex(c) {
 
 function mt_colFromHex(hex, alpha) {
     var h = String(hex).replace(/^#/, "");
+    if (!/^[0-9a-fA-F]{6}$/.test(h)) throw new Error("Colore non valido: " + hex);
     return [parseInt(h.substr(0, 2), 16) / 255, parseInt(h.substr(2, 2), 16) / 255, parseInt(h.substr(4, 2), 16) / 255, alpha === undefined ? 1 : alpha];
 }
 
@@ -7943,6 +7944,32 @@ function mt_colKind(p) {
         q = q.propertyGroup(1);
     }
     return "other";
+}
+
+/*
+ * Un colore conta solo se si vede: niente effetti, forme o stili spenti (un gruppo con enabled false
+ * lungo il percorso), niente proprieta' degli animatori di testo e degli stili del livello mai usate
+ * (After Effects le tiene tutte pronte, con i loro colori di partenza).
+ */
+function mt_colVisible(p, kind) {
+    var q = p, guard = 0;
+    while (q && q.propertyDepth > 0 && guard++ < 30) {
+        try { if (q.canSetEnabled && q.enabled === false) return false; } catch (e) {}
+        q = q.propertyGroup(1);
+    }
+    if (kind === "text" || kind === "style") {
+        var used = false;
+        try { used = p.isModified || p.numKeys > 0 || !!p.expression; } catch (e2) { used = false; }
+        if (!used) return false;
+    }
+    return true;
+}
+
+/* Layer che non fanno parte del lavoro: livelli guida e i layer di servizio di Motion Tools (falloff, controlli). */
+function mt_colSkipLayer(lay) {
+    try { if (lay.guideLayer) return true; } catch (e) {}
+    try { if (mt_isFalloff(lay) || mt_isCtrl(lay)) return true; } catch (e2) {}
+    return false;
 }
 
 function mt_colWhat(p, kind) {
@@ -8000,11 +8027,14 @@ function mt_colEach(scope, fn) {
 }
 
 function mt_colLayer(lay, comp, fn, solid) {
+    if (mt_colSkipLayer(lay)) return;
     try { if (lay.source && lay.source.mainSource instanceof SolidSource) solid(lay.source, lay, comp); } catch (eS) {}
     if (lay instanceof TextLayer) mt_colText(lay, comp, fn);
     mt_exWalk(lay, function (p) {
         if (p.propertyValueType !== PropertyValueType.COLOR) return;
-        var kind = mt_colKind(p), what = mt_colWhat(p, kind), expr = false;
+        var kind = mt_colKind(p);
+        if (!mt_colVisible(p, kind)) return;
+        var what = mt_colWhat(p, kind), expr = false;
         try { expr = !!(p.expressionEnabled && p.expression); } catch (eE) {}
         if (p.numKeys > 0) {
             var seen = {};
@@ -8089,7 +8119,7 @@ function inflect_colorsRead(scope) {
         });
         order.sort(function (a, b) { return b.n - a.n; });
         return inflect_ok({ colors: order, total: total, comp: comp ? comp.name : "" });
-    } catch (e) { return inflect_err(e); }
+    } catch (e) { return inflect_err(e + (e.line ? " (riga " + e.line + " di host.jsx)" : "")); }
 }
 
 /* Cambia un colore in ogni punto dell'ambito, in un solo passo da annullare. */
@@ -8101,11 +8131,11 @@ function inflect_colorsReplace(scope, fromHex, toHex) {
         var todo = [];
         mt_colEach(scope, function (hex, u) { if (hex === fromHex) todo.push(u); });
         for (var i = 0; i < todo.length; i++) {
-            try { todo[i].set(rgb); n++; } catch (e1) { if (!err) err = todo[i].layer + ", " + todo[i].what + ": " + e1; }
+            try { todo[i].set(rgb); n++; } catch (e1) { if (!err) err = todo[i].layer + ", " + todo[i].what + ": " + e1 + (e1.line ? " (riga " + e1.line + ")" : ""); }
         }
         mt_end();
         return inflect_ok({ changed: n, skipped: todo.length - n, error: err });
-    } catch (e) { mt_end(); return inflect_err(e); }
+    } catch (e) { mt_end(); return inflect_err(e + (e.line ? " (riga " + e.line + " di host.jsx)" : "")); }
 }
 
 /* Seleziona nella comp attiva i layer che usano il colore. */

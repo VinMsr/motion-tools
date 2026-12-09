@@ -1,3 +1,7 @@
+Motion Tools 2.41.1
+- Colori: niente più colori che non si vedono. Il pannello ignora gli stili del livello non attivi, le proprietà degli animatori di testo mai usate (After Effects le tiene tutte pronte), gli effetti, le forme e gli stili spenti, i livelli guida e i layer di servizio di Motion Tools, come i contorni dei falloff.
+- Colori: corretto l'errore "Object of type Error found where a Number, Array, or Property is needed" quando applichi un colore. Veniva quasi certamente dalle proprietà inattive, che ora non si toccano più. Se un punto non si lascia cambiare, il messaggio dice quale e la riga, mentre gli altri punti cambiano lo stesso.
+
 Motion Tools 2.41.0
 - Font, Falloff: animando il falloff le lettere non tornano più indietro a fotogrammi alterni. L'espressione misurava il testo del proprio layer, un riferimento circolare che After Effects ricalcolava a sbalzi. Ora la misura la fa il pannello, una volta, con il falloff spento, e la scrive nell'espressione come numeri. Se cambi il testo, tocca un valore o un falloff nella scheda Font e la misura si aggiorna.
 - Font, Falloff: ogni falloff si apre e mostra i suoi controlli, come nel Cloner: forma (cerchio, rettangolo, lineare), dimensione con larghezza e altezza collegate, sfumatura, intensità, inverti.
