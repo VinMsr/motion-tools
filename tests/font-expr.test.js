@@ -171,7 +171,7 @@ test('Font: piu\' falloff sul testo, valori dentro il raggio, togli, spento', ()
   assert(st.fall && st.fall.list.length === 1 && st.fall.list[0].index === r.index && st.fall.values.wght === 900, 'falloff letto: ' + JSON.stringify(st.fall));
   const amt = () => ctx.mt_fvSelectors(ctx.mt_fvFindAnimator(L, 'Motion Tools \u00b7 Falloff')).property(1).property('ADBE Text Expressible Amount');
   assert(/Math\.max\(w, mtFall\(F, wp, k\)\)/.test(amt().expression) && /textIndex/.test(amt().expression), 'espressione con piu\' falloff');
-  assert(/sourceRectAtTime\(inPoint, false\)/.test(amt().expression), 'misura fissa: niente vibrazione');
+  assert(!/sourceRectAtTime/.test(amt().expression) && /var r = \{ left: 0, top: 0, width: 200, height: 100 \}/.test(amt().expression), 'misura scritta come numeri: niente riferimento circolare');
   call('inflect_fontFall', JSON.stringify({ on: true, add: r2.index, values: { wght: 800, wdth: 130 } }));
   st = ctx.mt_fontState(comp);
   assert(st.fall.list.length === 2 && st.falloffs.length === 2, 'due falloff: ' + JSON.stringify(st.fall.list));
@@ -213,4 +213,20 @@ test('Font: assi con altri nomi dei campi, o senza limiti (presi dalla proprieta
   const r = call('inflect_fontSet', 'wdth', 500);
   st = ctx.mt_fontState(comp);
   assert(st.axes[1].min === 10 && st.axes[1].max === 900 && !st.axes[1].guess && st.axes[1].value === 500 && !r.warn, 'limiti dalla proprieta\': ' + JSON.stringify(st.axes[1]) + ' ' + r.warn);
+});
+
+test('Font: con il falloff selezionato si lavora sui testi collegati, e si leggono i suoi parametri', () => {
+  const { ctx, comp, L, call } = setup();
+  const r = call('inflect_fontFall', JSON.stringify({ on: true, add: 0, values: { wght: 900 } }));
+  // Selezionato solo il falloff.
+  L.selected = false; const F = ctx.mt_fvFalloffs(comp)[0]; comp.layer(F.index).selected = true;
+  // Il Controllo livello vero segue il layer; quello finto ha l'indice di quando e' stato creato.
+  ctx.mt_fvFallEffects(L)[0].property(1).value = F.index;
+  const st = ctx.mt_fontState(comp);
+  assert(st.n === 1 && st.layer === 'Titolo' && st.via, 'testo dal falloff: ' + JSON.stringify([st.n, st.layer, st.via]));
+  assert(st.fall.list[0]['Morbidezza'] !== undefined && st.fall.list[0]['Dimensione'], 'parametri del falloff: ' + JSON.stringify(st.fall.list[0]));
+  call('inflect_fontSet', 'wght', 500);
+  assert(ctx.mt_fontState(comp).axes[0].value === 500, 'modifica senza selezionare il testo');
+  const s = JSON.parse(ctx.inflect_state('curve')); ctx.mt_flushUndo();
+  assert(s.fallText === 1, 'lo stato dice che il falloff muove un testo');
 });

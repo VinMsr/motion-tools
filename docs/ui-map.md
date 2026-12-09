@@ -80,6 +80,8 @@ Il testo bianco sull'azzurro si ferma a 2,63:1, quindi sul blu il testo è sempr
 | Fisso, Onda, Falloff | C | `#fvMode`, `fvModeRender()`, `fvSetMode()`: una modalità alla volta |
 | Onda | C | Larghezza, Durata, Parte da, Ripeti (Una volta, Loop, Avanti e indietro). `inflect_fontWave` con `values` per più assi; `valuesOnly` cambia solo i valori sulla cresta. Animatore "Motion Tools · Onda": selettore in unità Indice, forma Triangolo, due keyframe sull'Offset, `loopOut("cycle")` o `loopOut("pingpong")` |
 | Falloff | C | In `fvModeRender()`: una riga per falloff collegato (`.fvfallrow`, Seleziona = `inflect_fontFallSelect`, x = `remove`), "+ Aggiungi falloff" con quelli della comp (`mt_fvFalloffs`) o uno nuovo (`add: 0`). Un Controllo livello "Motion Tools · Falloff N" per falloff; il selettore espressione prende il più forte |
+| Controlli di un falloff | C | Clic sul nome della riga: `fvFallParams()` con Forma, Dimensione (lucchetto `mt.fallLink`), Sfumatura, Intensità, Inverti, via `inflect_falloffSet` |
+| Falloff selezionato nella comp | C | `mt_fvTextsOfFalloffs`: i testi collegati fanno da selezione; `st.fallText` apre la scheda Font (non dal Cloner) |
 | Secondo pomello azzurro | C | `.fvrange2` in `fvRow()`: valore sulla cresta o dentro il raggio, `FV.fxVals`, `fvFxSend()` |
 
 ## Curve salvate (dentro Curve, dalla 2.39.1 non c'è più la scheda Libreria)

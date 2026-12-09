@@ -96,10 +96,11 @@
           const F = this.fvFall || (this.fvFall = { list: [], values: {} });
           Object.assign(F.values, P.values || {});
           let created = '';
-          if (P.add !== undefined) { const idx = P.add || 10 + F.list.length; if (!P.add) created = `Falloff ${F.list.length + 2}`; if (!F.list.some((x) => x.index === idx)) F.list.push({ index: idx, name: created || 'Falloff 1' }); }
+          if (P.add !== undefined) { const idx = P.add || 10 + F.list.length; if (!P.add) created = `Falloff ${F.list.length + 2}`; if (!F.list.some((x) => x.index === idx)) F.list.push({ index: idx, name: created || 'Falloff 1', Forma: 1, Dimensione: [400, 400], Morbidezza: 100, 'Intensità': 100, Inverti: 0 }); }
           if (P.remove) F.list = F.list.filter((x) => x.index !== P.remove);
           return { ok: true, layers: 1, created };
         }
+        case 'inflect_falloffSet': if (this.fvFall) { const f = this.fvFall.list.find((x) => x.index === args[0]); if (f) { f[args[1]] = parse(args[2]); return { ok: true }; } } { const f = this.rp && this.rp.falloffs.find((x) => x.index === args[0]); if (f) f[args[1]] = parse(args[2]); return { ok: true }; }
         case 'inflect_colorsRead': {
           const C0 = this.cols || (this.cols = [['#0A1C3D', 9, { text: 3, solid: 2, shape: 4 }], ['#1F5FD6', 6, { shape: 4, effect: 2 }], ['#FFFFFF', 5, { text: 5 }], ['#C9A44C', 3, { shape: 3 }, true], ['#E8E6E1', 2, { solid: 2 }], ['#111111', 1, { comp: 1 }]]);
           const uses = [['Titolo', 'Testo, riempimento'], ['Sottotitolo', 'Testo, riempimento'], ['Sfondo', 'Solido'], ['Barra', 'Forma, Riempimento 1, Colore'], ['Logo', 'Effetto, Riempi, Colore'], ['CTA', 'Testo, riempimento'], ['Linea', 'Forma, Traccia 1, Colore'], ['Badge', 'Forma, Riempimento 1, Colore'], ['Fondo', 'Solido']];
@@ -169,7 +170,6 @@
           this.rp.behaviours.push(b); this.rp.params['Comportamenti'] = this.rp.behaviours.length; return { ok: true, k: b.k };
         }
         case 'inflect_aeUndo': return { ok: true, steps: args[1] };
-        case 'inflect_falloffSet': { const f = this.rp.falloffs.find((x) => x.index === args[0]); if (f) f[args[1]] = parse(args[2]); return { ok: true }; }
         case 'inflect_falloffSelect': return { ok: true };
         case 'inflect_precomposeFit': return { ok: true, name: 'Logo', width: 412, height: 186 };
         case 'inflect_textState': return { ok: true, count: 1, text: 'Nuova collezione', size: 90, applied: null, id: 5, fps: 25, name: 'Titolo' };
@@ -1616,6 +1616,9 @@
       }
     }
     if (cv === 'repeat' && !$('#repCreate').hidden) { try { $('#repNewSub').textContent = selLabel(); drawNewPreview(); } catch (e) {} }
+    // Un falloff che muove un testo, appena selezionato, apre la scheda Font (non dal Cloner, che usa gli stessi falloff).
+    const fk = st.fallText ? st.comp + '|' + JSON.stringify(st.selNames || []) : '';
+    if (fk !== FV.autoKey) { FV.autoKey = fk; if (fk && cv !== 'font' && cv !== 'repeat') { showView('font'); return; } }
     if (cv === 'font') fvState(st.font);
     if (cv === 'expr') exState(st.expr);
     if (cv === 'colors') coState(st);
@@ -5057,7 +5060,7 @@
     if (!box) return;
     const axes = f && f.axes && f.axes.length ? f.axes : null;
     $('#fvTitle').textContent = f && f.n ? (f.n === 1 ? f.layer : `${f.n} layer di testo`) : 'Font variabili';
-    $('#fvSub').textContent = !S.ae || !S.ae.comp ? 'Apri una composizione' : !f || !f.n ? 'Seleziona un layer di testo' : f.n > 1 ? (f.mixed ? 'Font diversi, solo gli assi in comune' : `${f.font}, su tutti e ${f.n}`) : f.font;
+    $('#fvSub').textContent = !S.ae || !S.ae.comp ? 'Apri una composizione' : !f || !f.n ? 'Seleziona un layer di testo, o un suo falloff' : (f.via ? `Da ${f.via}: ` : '') + (f.n > 1 ? (f.mixed ? 'font diversi, solo gli assi in comune' : `${f.font}, su ${f.n} testi`) : f.font);
     let msg = '';
     if (f && f.n && f.unsupported) msg = 'Questa versione di After Effects non legge gli assi dei font. Aggiorna After Effects per usarla.';
     else if (f && f.n && !axes) msg = f.mixed ? 'I font dei layer selezionati non hanno assi in comune.' : `${f.font || 'Il font del layer'} non è variabile. Scegli un font variabile nel pannello Carattere e qui compaiono i suoi assi.`;
@@ -5115,7 +5118,7 @@
     if (!f) { box.hidden = true; FV.modeKey = ''; return; }
     box.hidden = false;
     const W = f.wave, F = f.fall, list = f.falloffs || [];
-    const k = JSON.stringify([FV.mode, W && { ...W, values: 0 }, F && F.list, list]);
+    const k = JSON.stringify([FV.mode, W && { ...W, values: 0 }, F && F.list, list, FV.fallOpen]);
     if (k === FV.modeKey) return;
     FV.modeKey = k;
     box.innerHTML = '';
@@ -5131,12 +5134,18 @@
       // Un falloff per riga, con Seleziona e la x. Dove si sovrappongono la lettera prende il piu' forte.
       const rows = h('div', { class: 'fvfalls' });
       F.list.forEach((x) => {
+        const open = FV.fallOpen === x.index;
         const go = h('button', { class: 'btn ghost sm', text: 'Seleziona', 'data-tip': 'Seleziona il falloff nella comp, per spostarlo o animarlo' });
         go.addEventListener('click', async () => { const r = await call('inflect_fontFallSelect', x.index); if (!r.ok) toast(r.error, 'err'); poll(true); });
         const del = h('button', { class: 'ibtn sm', 'aria-label': `Togli ${x.name} dal testo`, 'data-tip': 'Toglie il falloff dal testo. Il falloff resta nella comp' });
         del.innerHTML = '<svg viewBox="0 0 16 16"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7"/></svg>';
         del.addEventListener('click', () => fvFallCall({ remove: x.index }));
-        rows.append(h('div', { class: 'fvfallrow' }, h('i', { 'aria-hidden': 'true' }), h('span', { class: 'grow', text: x.name || 'Falloff' }), go, del));
+        // Il nome apre i controlli del falloff, gli stessi del Cloner.
+        const nm = h('button', { class: 'fvfallname', 'aria-expanded': open ? 'true' : 'false', 'data-tip': 'Forma, dimensione, sfumatura e intensità' }, h('i', { 'aria-hidden': 'true' }), h('span', { text: x.name || 'Falloff' }));
+        nm.addEventListener('click', () => { FV.fallOpen = open ? null : x.index; FV.modeKey = ''; fvModeRender(FV.st); });
+        const rowEl = h('div', { class: 'fvfallrow' + (open ? ' is-open' : '') }, h('div', { class: 'fvfallhead' }, nm, go, del));
+        if (open) rowEl.append(fvFallParams(x));
+        rows.append(rowEl);
       });
       const addb = h('button', { class: 'btn ghost sm fvfalladd', 'data-tip': 'Collega un altro falloff: uno della comp o uno nuovo' }, '+ Aggiungi falloff');
       addb.addEventListener('click', () => {
@@ -5148,6 +5157,36 @@
       add(box, rows, addb);
     }
     if (FV.mode !== 'fixed') add(box, h('p', { class: 'fvcap' }, h('i', { 'aria-hidden': 'true' }), FV.mode === 'wave' ? 'Azzurro: il valore sulla cresta' : 'Azzurro: il valore dentro il raggio'));
+  }
+  // Controlli di un falloff, come nel Cloner. Cambiano il layer del falloff: valgono per tutto quello che muove.
+  function fvFallParams(f) {
+    const ix = f.index;
+    const set = (name) => (v) => fvQueue(`fp:${ix}:${name}`, () => call('inflect_falloffSet', ix, name, JSON.stringify(v)), true);
+    const sz = (f['Dimensione'] || [500, 500]).slice();
+    let linked = true;
+    try { linked = localStorage.getItem('mt.fallLink') !== '0'; } catch (e) {}
+    const lock = h('button', { class: 'ibtn sm lockbtn' + (linked ? ' is-on' : ''), 'aria-label': 'Larghezza e altezza collegate', 'data-tip': 'Larghezza e altezza collegate' });
+    lock.innerHTML = '<svg viewBox="0 0 16 16"><path d="M6.5 9.5 9.5 6.5"/><path d="M7 4.5 8.6 2.9a2.5 2.5 0 0 1 3.5 3.5L10.5 8M9 11.5l-1.6 1.6a2.5 2.5 0 0 1-3.5-3.5L5.5 8"/></svg>';
+    lock.addEventListener('click', () => { const on = !lock.classList.contains('is-on'); lock.classList.toggle('is-on', on); try { localStorage.setItem('mt.fallLink', on ? '1' : '0'); } catch (e) {} });
+    let szIn = null;
+    const setSize = (v) => {
+      let w = v[0], hh = v[1];
+      if (lock.classList.contains('is-on')) {
+        const r = sz[0] ? sz[1] / sz[0] : 1;
+        if (w !== sz[0]) hh = Math.round(w * r * 10) / 10; else if (hh !== sz[1]) w = Math.round((r ? hh / r : hh) * 10) / 10;
+        const ins = szIn ? szIn.querySelectorAll('input') : [];
+        if (ins[0]) ins[0].value = w; if (ins[1]) ins[1].value = hh;
+      }
+      sz[0] = w; sz[1] = hh;
+      set('Dimensione')([w, hh]);
+    };
+    szIn = vec(['L', 'A'], sz, setSize);
+    return h('div', { class: 'fvfallparams' },
+      row('Forma', segc([[1, 'Cerchio'], [2, 'Rettangolo'], [3, 'Lineare', 'Pieno a sinistra, vuoto a destra']], Math.round(f['Forma'] || 1), (v) => set('Forma')(+v))),
+      row('Dimensione', szIn, lock),
+      row('Sfumatura', hot(f['Morbidezza'] ?? 100, set('Morbidezza'), { min: 0, max: 400, tip: 'Quanto si allarga l’effetto fuori dall’area, in % della dimensione' }), unit('%')),
+      row('Intensità', hot(f['Intensità'] ?? 100, set('Intensità'), { min: 0, tip: 'Quanto arrivano le lettere al valore azzurro' }), unit('%')),
+      row('', check('Inverti', f['Inverti'], set('Inverti'), 'Cambiano le lettere fuori dal falloff invece di quelle dentro')));
   }
   async function fvFallCall(extra) {
     const r = await call('inflect_fontFall', { on: true, values: FV.fxVals || {}, ...extra });

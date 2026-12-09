@@ -39,6 +39,8 @@ function inflect_state(view) {
             if (!view || view === "curve") o.tails = mt_tails().length;
             if (!view || view === "repeat") { try { o.repeat = mt_repeatInfo(comp); } catch (eR) { o.repeat = null; } }
             if (view === "font") { try { o.font = mt_fontState(comp); } catch (eF) { o.font = null; } }
+            // Un falloff selezionato che muove un testo: il pannello puo' aprire la scheda Font da solo.
+            try { var fs = comp.selectedLayers; if (fs.length && mt_isFalloff(fs[0])) o.fallText = mt_fvTextsOfFalloffs(comp, fs).length; } catch (eT) {}
             if (view === "expr") { try { o.expr = mt_exprState(comp); } catch (eX) { o.expr = null; } }
         }
         return inflect_ok(o);

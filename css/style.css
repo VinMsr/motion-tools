@@ -1463,3 +1463,19 @@ input.fvrange::-webkit-slider-runnable-track { background: linear-gradient(to ri
 .couw { flex: 1; min-width: 0; color: var(--faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .comore { align-self: flex-start; margin-left: -8px; }
 .coacts { display: flex; align-items: center; gap: 4px; margin: 8px 0 0 -8px; }
+
+/* --- 2.41 · controlli dei falloff nella scheda Font --------------------------- */
+.fvfallrow { flex-direction: column; align-items: stretch; height: auto; padding: 0; gap: 0; }
+.fvfallrow > i { display: none; }
+.fvfallhead { display: flex; align-items: center; gap: 4px; height: 28px; padding: 0 0 0 4px; min-width: 0; }
+.fvfallname { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; height: 24px; padding: 0 4px; border: 0; border-radius: 6px; background: transparent; color: var(--text); font: inherit; text-align: left; }
+.fvfallname:hover { color: var(--strong); }
+.fvfallname:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.fvfallname i { width: 8px; height: 8px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--accent); flex: none; box-sizing: border-box; }
+.fvfallname span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fvfallrow.is-open .fvfallname i { background: var(--accent); }
+.fvfallparams { display: flex; flex-direction: column; gap: 2px; padding: 4px 8px 8px; }
+.fvfallparams .prow .plabel { width: 64px; }
+.fvfallparams .seg { flex: 1; display: flex; }
+.fvfallparams .seg button { flex: 1; padding: 0 4px; }
+.fvfallparams .vec input[type="number"] { width: 48px; }
