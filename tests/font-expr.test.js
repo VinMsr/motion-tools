@@ -57,22 +57,27 @@ test('Font: legge gli assi, imposta un valore, crea e toglie un keyframe', () =>
   assert(!ctx.mt_fontState(comp).axes[0].at, 'keyframe tolto');
 });
 
-test('Font: onda da sinistra, al centro, in loop, e tolta', () => {
+test('Font: onda su piu\' assi, da sinistra, al centro, avanti e indietro, e tolta', () => {
   const { ctx, comp, L, call } = setup();
   comp.time = 1;
-  call('inflect_fontWave', JSON.stringify({ tag: 'wght', from: 300, to: 900, width: 4, dur: 1, origin: 'left', loop: false }));
+  call('inflect_fontWave', JSON.stringify({ values: { wght: 900, wdth: 130 }, width: 4, dur: 1, origin: 'left', loop: 'once' }));
   let w = ctx.mt_fontState(comp).wave;
-  assert(w && w.tag === 'wght' && w.from === 300 && w.to === 900 && w.width === 4 && w.dur === 1 && w.origin === 'left' && !w.loop, 'onda riletta: ' + JSON.stringify(w));
-  const off = ctx.mt_fvSelectors(ctx.mt_fvFindAnimator(L, 'Motion Tools · Onda')).property(1).property('ADBE Text Index Offset');
+  assert(w && w.values.wght === 900 && w.values.wdth === 130 && w.width === 4 && w.dur === 1 && w.origin === 'left' && w.loop === 'once', 'onda riletta: ' + JSON.stringify(w));
+  const off = ctx.mt_fvSelectors(ctx.mt_fvFindAnimator(L, 'Motion Tools \u00b7 Onda')).property(1).property('ADBE Text Index Offset');
   assert(off.keyTime(1) === 1 && off.keyValue(1) === -4 && off.keyValue(2) === 15, 'offset da -4 a 15 lettere');
-  comp.time = 3;
-  call('inflect_fontWave', JSON.stringify({ tag: 'wght', from: 300, to: 900, width: 3, dur: 2, origin: 'center', loop: true }));
+  call('inflect_fontWave', JSON.stringify({ values: { wght: 700 }, valuesOnly: true }));
   w = ctx.mt_fontState(comp).wave;
-  assert(w.origin === 'center' && w.loop && w.width === 3 && w.dur === 2, 'onda rifatta: ' + JSON.stringify(w));
-  const an = ctx.mt_fvFindAnimator(L, 'Motion Tools · Onda');
-  assert(ctx.mt_fvSelectors(an).property(1).property('ADBE Text Index Offset').keyTime(1) === 1, 'riparte dallo stesso tempo');
-  call('inflect_fontWave', JSON.stringify({ tag: 'wght', from: 300, to: 900, width: 3, dur: 2, origin: 'right', loop: false }));
-  assert(ctx.mt_fontState(comp).wave.origin === 'right', 'da destra');
+  assert(w.values.wght === 700 && w.dur === 1, 'solo i valori: ' + JSON.stringify(w));
+  comp.time = 3;
+  call('inflect_fontWave', JSON.stringify({ values: { wght: 700 }, width: 3, dur: 2, origin: 'center', loop: 'pingpong' }));
+  w = ctx.mt_fontState(comp).wave;
+  assert(w.origin === 'center' && w.loop === 'pingpong' && w.width === 3 && w.dur === 2, 'onda rifatta: ' + JSON.stringify(w));
+  const an = ctx.mt_fvFindAnimator(L, 'Motion Tools \u00b7 Onda');
+  const o1 = ctx.mt_fvSelectors(an).property(1).property('ADBE Text Index Offset');
+  assert(o1.keyTime(1) === 1 && /pingpong/.test(o1.expression), 'stesso tempo, loopOut pingpong');
+  call('inflect_fontWave', JSON.stringify({ values: { wght: 700 }, width: 3, dur: 2, origin: 'right', loop: 'loop' }));
+  w = ctx.mt_fontState(comp).wave;
+  assert(w.origin === 'right' && w.loop === 'loop', 'da destra in loop');
   call('inflect_fontWaveOff');
   assert(ctx.mt_fontState(comp).wave === null, 'onda tolta');
 });

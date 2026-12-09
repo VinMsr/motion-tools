@@ -302,11 +302,26 @@ function inflect_fontWaveOff() {
 }
 
 /*
- * Crea (o rifa) l'onda. P: { tag, from, to, width, dur, origin: "left"|"center"|"right", loop }.
- * Il valore di partenza va nell'animatore Assi, quello d'arrivo nell'animatore Onda: le lettere fuori
- * dall'onda restano a "from", quelle dentro arrivano a "to". Centro usa due selettori che si allontanano.
- * Se l'onda c'era gia', i keyframe ripartono dallo stesso tempo.
+ * Crea (o rifa) l'onda. P: { values: { wght: 900, ... }, width, dur, origin: "left"|"center"|"right",
+ * loop: "once"|"loop"|"pingpong", valuesOnly }.
+ * L'animatore Onda tiene il valore sulla cresta di ogni asse; fuori dall'onda le lettere restano come
+ * le mettono gli slider. Centro usa due selettori che si allontanano. Se l'onda c'era gia', i keyframe
+ * ripartono dallo stesso tempo. Con valuesOnly cambiano solo i valori sulla cresta, i keyframe restano.
  */
+function mt_fvSetValues(lay, animName, axes, V, t) {
+    var n = 0;
+    for (var tag in V) {
+        if (!V.hasOwnProperty(tag)) continue;
+        var ax = mt_fvAxisFind(axes, tag);
+        if (!ax) continue;
+        var p = mt_fvGetAxisProp(lay, animName, ax);
+        var v = inflect_clamp(Number(V[tag]), ax.min, ax.max);
+        if (p.numKeys > 0) p.setValueAtTime(t, v); else p.setValue(v);
+        n++;
+    }
+    return n;
+}
+
 function inflect_fontWave(json) {
     try {
         var P = inflect_parse(json);
@@ -315,44 +330,39 @@ function inflect_fontWave(json) {
         if (!L.length) return inflect_err("Seleziona un layer di testo.");
         var width = Math.max(1, Math.round(Number(P.width) || 4));
         var dur = Math.max(comp.frameDuration, Number(P.dur) || 1);
+        var loop = P.loop === "loop" ? "cycle" : P.loop === "pingpong" ? "pingpong" : "";
         mt_begin("Onda sulle lettere");
         for (var i = 0; i < L.length; i++) {
             var lay = L[i];
             var axes = mt_fvAxes(lay);
-            var a = axes ? mt_fvAxisFind(axes, P.tag) : null;
-            if (!a) continue;
-            var t0 = comp.time, old = mt_fvFindAnimator(lay, MT_FV_WAVE);
+            if (!axes || !axes.length) continue;
+            var old = mt_fvFindAnimator(lay, MT_FV_WAVE);
+            if (P.valuesOnly && old) { mt_fvSetValues(lay, MT_FV_WAVE, axes, P.values || {}, comp.time); n++; continue; }
+            var t0 = comp.time;
             if (old) {
                 try { var s0 = mt_fvSelectors(old).property(1).property("ADBE Text Index Offset"); if (s0.numKeys) t0 = s0.keyTime(1); } catch (eT) {}
                 old.remove();
             }
-            var base = mt_fvGetAxisProp(lay, MT_FV_AXES, a);
-            var from = inflect_clamp(Number(P.from), a.min, a.max), to = inflect_clamp(Number(P.to), a.min, a.max);
-            if (base.numKeys > 0) base.setValueAtTime(comp.time, from); else base.setValue(from);
-            var wp = mt_fvGetAxisProp(lay, MT_FV_WAVE, a);
-            wp.setValue(to);
+            mt_fvSetValues(lay, MT_FV_WAVE, axes, P.values || {}, comp.time);
             var N = mt_fvTextLength(lay);
             var two = P.origin === "center";
-            var count = two ? 2 : 1;
-            for (var s = 0; s < count; s++) {
+            for (var s = 0; s < (two ? 2 : 1); s++) {
                 mt_fvSelectors(mt_fvFindAnimator(lay, MT_FV_WAVE)).addProperty("ADBE Text Selector");
                 var sel = mt_fvSelectors(mt_fvFindAnimator(lay, MT_FV_WAVE)).property(s + 1);
                 mt_fvSetupSelector(sel, width);
-                if (s === 1) sel.property("ADBE Text Range Advanced").property("ADBE Text Selector Mode").setValue(1);
                 var off = sel.property("ADBE Text Index Offset");
-                var c = Math.round(N / 2 - width / 2);
-                var a0, a1;
+                var c = Math.round(N / 2 - width / 2), a0, a1;
                 if (P.origin === "right") { a0 = N; a1 = -width; }
                 else if (two) { a0 = c; a1 = s === 0 ? -width : N; }
                 else { a0 = -width; a1 = N; }
                 off.setValueAtTime(t0, a0);
                 off.setValueAtTime(t0 + dur, a1);
-                off.expression = P.loop ? 'loopOut("cycle")' : "";
+                off.expression = loop ? 'loopOut("' + loop + '")' : "";
             }
             n++;
         }
         mt_end();
-        if (!n) return inflect_err(mt_fvMissing(L, P.tag));
+        if (!n) return inflect_err("I layer selezionati non hanno un font variabile.");
         return inflect_ok({ layers: n });
     } catch (e) { mt_end(); return inflect_err(e); }
 }
@@ -361,12 +371,9 @@ function inflect_fontWave(json) {
 function mt_fvWaveRead(layer, axes) {
     var an = mt_fvFindAnimator(layer, MT_FV_WAVE);
     if (!an) return null;
-    var base = mt_fvFindAnimator(layer, MT_FV_AXES), axis = null, wp = null;
-    for (var i = 0; i < axes.length; i++) { wp = mt_fvAxisProp(an, axes[i]); if (wp) { axis = axes[i]; break; } }
-    if (!axis) return null;
-    var bp = mt_fvAxisProp(base, axis);
+    var o = { values: {}, width: 4, dur: 1, origin: "left", loop: "once" };
+    for (var i = 0; i < axes.length; i++) { var wp = mt_fvAxisProp(an, axes[i]); if (wp) o.values[axes[i].tag] = Number(wp.value); }
     var sels = mt_fvSelectors(an);
-    var o = { tag: axis.tag, to: Number(wp.value), from: bp ? Number(bp.valueAtTime(0, false)) : axis.def, width: 4, dur: 1, origin: "left", loop: false };
     if (sels && sels.numProperties > 0) {
         var s1 = sels.property(1);
         o.width = Math.round(Number(s1.property("ADBE Text Index End").value) - Number(s1.property("ADBE Text Index Start").value));
@@ -375,7 +382,8 @@ function mt_fvWaveRead(layer, axes) {
             o.dur = Math.round((off.keyTime(2) - off.keyTime(1)) * 1000) / 1000;
             o.origin = sels.numProperties > 1 ? "center" : (off.keyValue(1) > off.keyValue(2) ? "right" : "left");
         }
-        o.loop = !!off.expression;
+        var ex = String(off.expression || "");
+        o.loop = ex.indexOf("pingpong") >= 0 ? "pingpong" : ex ? "loop" : "once";
     }
     return o;
 }
@@ -475,15 +483,7 @@ function inflect_fontFall(json) {
                 try { sel.property("ADBE Text Range Type2").setValue(1); } catch (eB) {}
                 sel.property("ADBE Text Expressible Amount").expression = mt_fvFallExpr();
             }
-            var V = P.values || {};
-            for (var tag in V) {
-                if (!V.hasOwnProperty(tag)) continue;
-                var ax = mt_fvAxisFind(axes, tag);
-                if (!ax) continue;
-                var p = mt_fvGetAxisProp(lay, MT_FV_FALL, ax);
-                var v = inflect_clamp(Number(V[tag]), ax.min, ax.max);
-                if (p.numKeys > 0) p.setValueAtTime(comp.time, v); else p.setValue(v);
-            }
+            mt_fvSetValues(lay, MT_FV_FALL, axes, P.values || {}, comp.time);
             n++;
         }
         mt_end();
