@@ -14,6 +14,26 @@ var MT_FV_WAVE = "Motion Tools · Onda";
 function mt_fvTextLayers(comp) {
     var out = [], sel = comp ? comp.selectedLayers : [];
     for (var i = 0; i < sel.length; i++) if (sel[i] instanceof TextLayer) out.push(sel[i]);
+    // Nessun testo selezionato ma un falloff si': i testi collegati a quel falloff, come se fossero selezionati.
+    if (!out.length) out = mt_fvTextsOfFalloffs(comp, sel);
+    return out;
+}
+
+/* I layer di testo della comp che hanno un Controllo livello verso uno dei falloff selezionati. */
+function mt_fvTextsOfFalloffs(comp, sel) {
+    var out = [], want = {}, any = false;
+    for (var i = 0; i < sel.length; i++) if (mt_isFalloff(sel[i])) { want[sel[i].index] = true; any = true; }
+    if (!any) return out;
+    for (var j = 1; j <= comp.numLayers; j++) {
+        var L = comp.layer(j);
+        if (!(L instanceof TextLayer)) continue;
+        var E = mt_fvFallEffects(L);
+        for (var e = 0; e < E.length; e++) {
+            var v = 0;
+            try { v = Number(E[e].property(1).value) || 0; } catch (eV) {}
+            if (want[v]) { out.push(L); break; }
+        }
+    }
     return out;
 }
 
@@ -219,6 +239,7 @@ function mt_fvMissing(L, tag) {
 function mt_fontState(comp) {
     var L = mt_fvTextLayers(comp);
     var o = { n: L.length, layer: L.length ? L[0].name : "", font: "", axes: null, wave: null };
+    if (L.length && comp.selectedLayers.length && !(comp.selectedLayers[0] instanceof TextLayer)) o.via = comp.selectedLayers[0].name;
     if (!L.length) return o;
     var lay = L[0];
     o.font = mt_fvFontName(lay);
@@ -477,11 +498,26 @@ function mt_fvFallEffects(layer) {
  * Per ogni lettera: il piu' forte tra i falloff collegati (stesso calcolo del Cloner, mtFall).
  * I falloff si trovano scorrendo gli effetti del layer, cosi' aggiungerne o toglierne non cambia l'espressione.
  */
-function mt_fvFallExpr() {
+/*
+ * Il rettangolo del testo si misura qui, una volta, con l'animatore del falloff spento, e va nell'espressione
+ * come numeri. Misurarlo dentro l'espressione (sourceRectAtTime sul proprio layer) crea un riferimento
+ * circolare: After Effects lo ricalcola a sbalzi e il testo, a fotogrammi alterni, torna allo stato di partenza.
+ */
+function mt_fvMeasure(lay, t) {
+    var an = mt_fvFindAnimator(lay, MT_FV_FALL), was = true;
+    try { if (an) { was = an.enabled; an.enabled = false; } } catch (e0) {}
+    var r = null;
+    try { r = lay.sourceRectAtTime(t, false); } catch (e1) { r = null; }
+    try { an = mt_fvFindAnimator(lay, MT_FV_FALL); if (an) an.enabled = was; } catch (e2) {}
+    if (!r) r = { left: 0, top: 0, width: 100, height: 100 };
+    return r;
+}
+
+function mt_fvFallExpr(r) {
+    var f = function (x) { return String(Math.round(Number(x) * 100) / 100); };
     return ['var i = textIndex - 1;',
-        // Misura fissa, all'inizio del layer: se si misurasse a ogni fotogramma, il falloff cambierebbe la
-        // larghezza del testo, che cambierebbe le posizioni stimate, che cambierebbero il falloff: il testo vibra.
-        'var r = sourceRectAtTime(inPoint, false);',
+        '// Misura del testo fatta da Motion Tools: si aggiorna quando cambi il falloff dal pannello.',
+        'var r = { left: ' + f(r.left) + ', top: ' + f(r.top) + ', width: ' + f(r.width) + ', height: ' + f(r.height) + ' };',
         'var n = Math.max(1, textTotal);',
         'var wp = toWorld([r.left + r.width * (textIndex - 0.5) / n, r.top + r.height / 2]);']
         .concat(MT_X.fall, [
@@ -507,7 +543,10 @@ function mt_fvFallRead(layer, axes) {
         if (!idx) continue;
         var nm = "";
         try { nm = comp.layer(idx).name; } catch (eN) {}
-        o.list.push({ index: idx, name: nm });
+        var f = { index: idx, name: nm };
+        // Gli stessi parametri del falloff del Cloner: forma, dimensione, sfumatura, intensita', inverti.
+        try { var FL = comp.layer(idx); for (var q = 0; q < MT_FPARAMS.length; q++) f[MT_FPARAMS[q][0]] = mt_get(FL, MT_FPARAMS[q][0]); } catch (eP) {}
+        o.list.push(f);
     }
     for (var i = 0; i < axes.length; i++) {
         var p = mt_fvAxisProp(an, axes[i]);
@@ -582,7 +621,7 @@ function inflect_fontFall(json) {
                 try { mt_fvSelectors(mt_fvFindAnimator(lay, MT_FV_FALL)).property(1).property("ADBE Text Range Type2").setValue(1); } catch (eB) {}
             }
             // L'espressione si riscrive sempre: cosi' i layer fatti con la 2.39.2 passano a quella con piu' falloff.
-            mt_fvSelectors(mt_fvFindAnimator(lay, MT_FV_FALL)).property(1).property("ADBE Text Expressible Amount").expression = mt_fvFallExpr();
+            mt_fvSelectors(mt_fvFindAnimator(lay, MT_FV_FALL)).property(1).property("ADBE Text Expressible Amount").expression = mt_fvFallExpr(mt_fvMeasure(lay, comp.time));
             mt_fvSetValues(lay, MT_FV_FALL, axes, P.values || {}, comp.time);
             n++;
         }

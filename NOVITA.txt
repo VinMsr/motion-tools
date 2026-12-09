@@ -1,3 +1,8 @@
+Motion Tools 2.41.0
+- Font, Falloff: animando il falloff le lettere non tornano più indietro a fotogrammi alterni. L'espressione misurava il testo del proprio layer, un riferimento circolare che After Effects ricalcolava a sbalzi. Ora la misura la fa il pannello, una volta, con il falloff spento, e la scrive nell'espressione come numeri. Se cambi il testo, tocca un valore o un falloff nella scheda Font e la misura si aggiorna.
+- Font, Falloff: ogni falloff si apre e mostra i suoi controlli, come nel Cloner: forma (cerchio, rettangolo, lineare), dimensione con larghezza e altezza collegate, sfumatura, intensità, inverti.
+- Font: se selezioni nella comp un falloff che muove un testo, il pannello passa alla scheda Font e lavora su quel testo, anche se il testo non è selezionato. Dal Cloner resta dov'è, perché usa gli stessi falloff.
+
 Motion Tools 2.40.1
 - Font, Falloff: il testo non vibra più. Per stimare dove sta ogni lettera, l'espressione misurava la larghezza del testo a ogni fotogramma. Il falloff però cambia quella larghezza, quindi le posizioni si spostavano e i valori oscillavano. Ora la misura si prende una volta sola, all'inizio del layer. I testi che hanno già un falloff si aggiornano appena tocchi un valore o un falloff nella scheda Font.
 
