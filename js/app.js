@@ -84,13 +84,22 @@
         case 'inflect_state': return this.empty
           ? { ok: true, version: '2.0.0', project: 'Campagna_Q1.aep', comp: 'Hero', props: 0, pairs: 0, keys: 0, duration: 0, fps: 25, layers: 0, sig: '', tails: 0, repeat: null }
           : { ok: true, version: '2.0.0', project: 'Campagna_Q1.aep', comp: 'Hero', props: 2, pairs: 2, keys: 4, duration: 0.6, fps: 25, layers: 2, sig: 'a', tails: this.tails, repeat: this.rp ? { name: this.rp.name, index: 1, mode: this.rp.params['Distribuzione'], count: this.rp.clones, threeD: this.rp.threeD } : null,
-            font: { n: 1, layer: 'Nuova collezione', font: 'Roboto Flex', wave: this.fvWave || null, fall: this.fvFall || null, falloffs: [{ index: 3, name: 'Falloff 1' }], axes: (this.fvAxes || (this.fvAxes = [{ tag: 'wght', name: 'Weight', min: 100, max: 1000, def: 400, value: 820, anim: true, at: true }, { tag: 'wdth', name: 'Width', min: 25, max: 151, def: 100, value: 112, anim: false, at: false }, { tag: 'slnt', name: 'Slant', min: -10, max: 0, def: 0, value: 0, anim: false, at: false }])) },
+            font: { n: 1, layer: 'Nuova collezione', font: 'Roboto Flex', wave: this.fvWave || null, fall: this.fvFall || null, falloffs: [{ index: 3, name: 'Falloff 1' }].concat((this.fvFall ? this.fvFall.list : []).filter((x) => x.index !== 3)), axes: (this.fvAxes || (this.fvAxes = [{ tag: 'wght', name: 'Weight', min: 100, max: 1000, def: 400, value: 820, anim: true, at: true }, { tag: 'wdth', name: 'Width', min: 25, max: 151, def: 100, value: 112, anim: false, at: false }, { tag: 'slnt', name: 'Slant', min: -10, max: 0, def: 0, value: 0, anim: false, at: false }])) },
             expr: { n: 2, names: ['Palla sinistra', 'Palla destra'], prop: null, capture: { prop: 'Punto di ancoraggio', layer: 'Titolo', code: 'r = sourceRectAtTime();\n[r.left + r.width / 2, r.top + r.height / 2]', path: ['ADBE Transform Group', 'ADBE Anchor Point'] }, marks: [], fx: {} } };
         case 'inflect_fontSet': { const a = (this.fvAxes || []).find((x) => x.tag === args[0]); if (a) a.value = args[1]; return { ok: true, layers: 1 }; }
         case 'inflect_fontKey': return { ok: true, layers: 1 };
-        case 'inflect_fontWave': this.fvWave = parse(args[0]); return { ok: true, layers: 1 };
+        case 'inflect_fontWave': { const P = parse(args[0]); this.fvWave = P.valuesOnly ? { ...this.fvWave, values: { ...((this.fvWave || {}).values || {}), ...P.values } } : { ...P, values: { ...P.values } }; return { ok: true, layers: 1 }; }
         case 'inflect_fontWaveOff': this.fvWave = null; return { ok: true, layers: 1 };
-        case 'inflect_fontFall': { const P = parse(args[0]); this.fvFall = P.on ? { index: P.index || 3, name: 'Falloff 1', values: { ...((this.fvFall && this.fvFall.values) || {}), ...P.values } } : null; return { ok: true, layers: 1, index: 3, created: P.on && !P.index ? 'Falloff 1' : '' }; }
+        case 'inflect_fontFall': {
+          const P = parse(args[0]);
+          if (!P.on) { this.fvFall = null; return { ok: true, layers: 1 }; }
+          const F = this.fvFall || (this.fvFall = { list: [], values: {} });
+          Object.assign(F.values, P.values || {});
+          let created = '';
+          if (P.add !== undefined) { const idx = P.add || 10 + F.list.length; if (!P.add) created = `Falloff ${F.list.length + 2}`; if (!F.list.some((x) => x.index === idx)) F.list.push({ index: idx, name: created || 'Falloff 1' }); }
+          if (P.remove) F.list = F.list.filter((x) => x.index !== P.remove);
+          return { ok: true, layers: 1, created };
+        }
         case 'inflect_fontFallSelect': return { ok: true, name: 'Falloff 1' };
         case 'inflect_exprApply': return { ok: true, layers: 2, skipped: 0, exprError: '' };
         case 'inflect_exprSetValue': case 'inflect_exprRemove': return { ok: true, layers: 2 };
@@ -1351,7 +1360,7 @@
     if (name === 'repeat') { repShown = null; if (S.ae) renderRepeatState(S.ae.repeat); poll(true); }
     if (name === 'text') { txLastSel = ''; txPoll(true); txGallery(); txKick(); }
     if (name === 'team') { renderTeam(); masterRefresh(true); }
-    if (name === 'font') { FV.key = ''; FV.waveKey = ''; fvRender(); poll(true); }
+    if (name === 'font') { FV.key = ''; FV.modeKey = ''; fvRender(); poll(true); }
     if (name === 'expr') { EX.key = ''; exHead(); exCaptureRender(); exListRender(); poll(true); }
     if (name === 'notes') { renderNoteNew(); NT.key = ''; notesRead(true); SY.key = ''; syncRead(true); if (S.ae && S.ae.comp && (!AN || anComp !== S.ae.comp)) analyze(); else requestAnimationFrame(() => drawNoteRhythm()); }
     if (name === 'align') { gRead(true); groupsKey = ''; groupsRead(true); }
@@ -1531,6 +1540,7 @@
 
   // Sincronizzazione con After Effects: una sola chiamata leggera, frequente mentre usi il pannello.
   async function poll(force) {
+    if (currentView() === 'font' && (FV.drag || FV.busy) && force !== true) return;
     if (polling) return;
     if (document.hidden && force !== true) return;
     pollCount++;
@@ -4929,7 +4939,7 @@
   /* ====================================================== font variabili == */
   // Uno slider per asse, letto dal font del layer. Il rombo crea, aggiunge o toglie il keyframe al tempo corrente.
 
-  const FV = { st: null, key: '', drag: false, timer: null, sent: 0, waveKey: '', wavePrev: null, fallKey: '', fallVals: null, fallTimer: null, fallSent: 0 };
+  const FV = { st: null, key: '', drag: false, mode: 'fixed', modeKey: '', fxVals: null };
   const DIAMOND = '<svg viewBox="0 0 10 10" aria-hidden="true"><path d="M5 1.2 8.8 5 5 8.8 1.2 5z"/></svg>';
   const SWAP = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 2.5 2.5 5 5 7.5M2.5 5h10M11 8.5l2.5 2.5-2.5 2.5M13.5 11h-10"/></svg>';
   const fvNum = (v) => String(Math.round(v * 100) / 100);
@@ -4943,13 +4953,27 @@
     if (FV.drag) return;
     fvRender();
   }
-  function fvSend(tag, v, now) {
-    clearTimeout(FV.timer);
-    const go = async () => { FV.sent = Date.now(); const r = await call('inflect_fontSet', tag, v); if (!r.ok) toast(r.error, 'err'); };
-    if (now) return go().then(() => poll(true));
-    const wait = 60 - (Date.now() - FV.sent);
-    if (wait <= 0) go(); else FV.timer = setTimeout(go, wait);
+  /*
+   * Una sola chiamata alla volta verso After Effects: mentre una e' in corso si tiene da parte solo
+   * l'ultimo valore. Cosi' trascinando non si forma una coda che After Effects smaltisce in ritardo.
+   */
+  function fvQueue(key, fn, done) {
+    FV.want = FV.want || {};
+    FV.want[key] = fn;
+    if (done) FV.after = true;
+    if (FV.busy) return;
+    FV.busy = true;
+    (async () => {
+      while (Object.keys(FV.want).length) {
+        const k = Object.keys(FV.want)[0], f = FV.want[k];
+        delete FV.want[k];
+        try { const r = await f(); if (r && !r.ok) toast(r.error, 'err'); } catch (e) {}
+      }
+      FV.busy = false;
+      if (FV.after && !FV.drag) { FV.after = false; poll(true); }
+    })();
   }
+  function fvSend(tag, v, now) { fvQueue('set:' + tag, () => call('inflect_fontSet', tag, v), now); }
   function fvRow(a, fall) {
     const pct = (v) => ((v - a.min) / (a.max - a.min || 1)) * 100;
     const key = h('button', { class: 'fvkey' + (a.anim ? ' anim' : '') + (a.at ? ' at' : ''), 'aria-pressed': a.anim ? 'true' : 'false',
@@ -4961,20 +4985,20 @@
     val.value = fvNum(a.value);
     const reset = h('button', { class: 'ibtn fvreset', 'aria-label': `Torna al default, ${fvNum(a.def)}`, 'data-tip': `Torna al default, ${fvNum(a.def)}` });
     reset.innerHTML = SWAP;
-    const range = h('input', { type: 'range', class: 'fvrange', min: a.min, max: a.max, step: fvStep(a), 'aria-label': fall ? `${a.name}, fuori dal falloff` : a.name });
+    const range = h('input', { type: 'range', class: 'fvrange', min: a.min, max: a.max, step: fvStep(a), 'aria-label': fall ? `${a.name}, valore di base` : a.name });
     range.value = a.value;
     // Con il falloff acceso: secondo pomello (azzurro, vuoto) per il valore dentro il raggio.
     let fval = null, range2 = null, band = null, val2 = null;
     const paintBand = () => { if (!band) return; const x = pct(parseFloat(range.value)), y = pct(fval); band.style.left = Math.min(x, y) + '%'; band.style.width = Math.abs(x - y) + '%'; };
-    const paint = (v) => { range.style.setProperty('--p', pct(v) + '%'); paintBand(); };
+    const paint = (v) => { range.style.setProperty('--a', Math.min(pct(v), pct(a.def)) + '%'); range.style.setProperty('--b', Math.max(pct(v), pct(a.def)) + '%'); paintBand(); };
     if (fall) {
-      fval = FV.fallVals[a.tag] ?? a.value;
+      fval = FV.fxVals[a.tag] ?? a.value;
       band = h('i', { class: 'fvband', 'aria-hidden': 'true' });
-      range2 = h('input', { type: 'range', class: 'fvrange fvrange2', min: a.min, max: a.max, step: fvStep(a), 'aria-label': `${a.name}, dentro il falloff`, 'data-tip': 'Valore dentro il falloff' });
+      range2 = h('input', { type: 'range', class: 'fvrange fvrange2', min: a.min, max: a.max, step: fvStep(a), 'aria-label': `${a.name}, ${FV.mode === 'wave' ? 'sulla cresta' : 'dentro il falloff'}`, 'data-tip': FV.mode === 'wave' ? 'Valore sulla cresta dell’onda' : 'Valore dentro il falloff' });
       range2.value = fval;
-      val2 = h('input', { type: 'number', class: 'fvval fvval2', min: a.min, max: a.max, step: fvStep(a), 'aria-label': `${a.name}, dentro il falloff`, 'data-tip': 'Valore dentro il falloff' });
+      val2 = h('input', { type: 'number', class: 'fvval fvval2', min: a.min, max: a.max, step: fvStep(a), 'aria-label': `${a.name}, ${FV.mode === 'wave' ? 'sulla cresta' : 'dentro il falloff'}`, 'data-tip': FV.mode === 'wave' ? 'Valore sulla cresta dell’onda' : 'Valore dentro il falloff' });
       val2.value = fvNum(fval);
-      const set2 = (v, now) => { fval = C.clamp(v, a.min, a.max); FV.fallVals[a.tag] = fval; range2.value = fval; val2.value = fvNum(fval); paintBand(); fvFallSend(now); };
+      const set2 = (v, now) => { fval = C.clamp(v, a.min, a.max); FV.fxVals[a.tag] = fval; range2.value = fval; val2.value = fvNum(fval); paintBand(); fvFxSend(now); };
       range2.addEventListener('pointerdown', () => { FV.drag = true; });
       range2.addEventListener('input', () => set2(parseFloat(range2.value), false));
       range2.addEventListener('change', () => { FV.drag = false; set2(parseFloat(range2.value), true); });
@@ -4991,10 +5015,25 @@
     const step = fvTickStep(a.max - a.min), ticks = h('div', { class: 'fvticks', 'aria-hidden': 'true' });
     for (let v = Math.ceil(a.min / step) * step; v <= a.max + 1e-9; v += step) ticks.append(h('i', { style: `left:${pct(v)}%` }));
     ticks.append(h('i', { class: 'def', style: `left:${pct(a.def)}%` }));
-    return h('div', { class: 'fvrow' },
+    const row = h('div', { class: 'fvrow' },
       h('div', { class: 'fvtop' }, key, h('span', { class: 'fvtag', text: a.tag }), h('span', { class: 'fvname', text: a.name }), val, val2, reset),
       h('div', { class: 'fvtrack' + (fall ? ' two' : '') }, range, band, range2), ticks,
       h('div', { class: 'fvmm', 'aria-hidden': 'true' }, h('span', { text: fvNum(a.min) }), h('span', { text: fvNum(a.max) })));
+    // Valori nuovi letti da After Effects: si aggiornano sul posto, senza toccare il campo che stai usando.
+    row._update = (b) => {
+      a = b;
+      key.className = 'fvkey' + (b.anim ? ' anim' : '') + (b.at ? ' at' : '');
+      key.setAttribute('aria-pressed', b.anim ? 'true' : 'false');
+      if (document.activeElement !== val) val.value = fvNum(b.value);
+      if (document.activeElement !== range) range.value = b.value;
+      if (fall && FV.fxVals) {
+        fval = FV.fxVals[b.tag] ?? b.value;
+        if (document.activeElement !== range2) range2.value = fval;
+        if (document.activeElement !== val2) val2.value = fvNum(fval);
+      }
+      paint(parseFloat(range.value));
+    };
+    return row;
   }
   function fvRender() {
     const f = FV.st, box = $('#fvAxes'), empty = $('#fvEmpty');
@@ -5004,147 +5043,101 @@
     $('#fvSub').textContent = !S.ae || !S.ae.comp ? 'Apri una composizione' : !f || !f.n ? 'Seleziona un layer di testo' : f.n > 1 ? (f.mixed ? 'Font diversi, solo gli assi in comune' : `${f.font}, su tutti e ${f.n}`) : f.font;
     let msg = '';
     if (f && f.n && f.unsupported) msg = 'Questa versione di After Effects non legge gli assi dei font. Aggiorna After Effects per usarla.';
-    else if (f && f.n && !axes) msg = f.mixed ? 'I font dei layer selezionati non hanno assi in comune.' : `${f.font || 'Il font del layer'} non è un font variabile. Scegline uno nel pannello Carattere e qui compaiono i suoi assi.`;
+    else if (f && f.n && !axes) msg = f.mixed ? 'I font dei layer selezionati non hanno assi in comune.' : `${f.font || 'Il font del layer'} non è variabile. Scegli un font variabile nel pannello Carattere e qui compaiono i suoi assi.`;
     empty.textContent = msg; empty.hidden = !msg;
-    $('#fvWaveSec').hidden = !axes;
-    const fall = axes && f.fall ? f.fall : null;
-    if (fall) FV.fallVals = { ...fall.values }; else FV.fallVals = null;
-    fvFallRender(axes ? f : null);
-    const k = JSON.stringify(axes) + '|' + (f && f.layer) + '|' + JSON.stringify(fall);
-    if (k !== FV.key) { FV.key = k; box.innerHTML = ''; if (axes) axes.forEach((a) => box.append(fvRow(a, !!fall))); }
-    fvWaveRender();
+    // Modalita': Onda e Falloff hanno il pomello azzurro, Fisso no. Una sola alla volta.
+    const mode = !axes ? 'fixed' : f.fall ? 'fall' : f.wave ? 'wave' : 'fixed';
+    FV.mode = mode;
+    FV.fxVals = mode === 'fall' ? { ...f.fall.values } : mode === 'wave' ? { ...f.wave.values } : null;
+    fvModeRender(axes ? f : null);
+    // Si ricostruisce solo se cambiano layer, assi o modalita'; i valori si aggiornano sul posto.
+    const k = JSON.stringify(axes ? axes.map((x) => [x.tag, x.min, x.max, x.def]) : null) + '|' + (f && f.layer) + '|' + mode;
+    if (k !== FV.key) { FV.key = k; box.innerHTML = ''; FV.rows = {}; if (axes) axes.forEach((x) => { const r = fvRow(x, mode !== 'fixed'); FV.rows[x.tag] = r; box.append(r); }); }
+    else if (axes) axes.forEach((x) => { const r = FV.rows && FV.rows[x.tag]; if (r) r._update(x); });
   }
 
-  /* --- falloff: gli stessi del Cloner, il pomello azzurro e' il valore dentro il raggio --- */
-  function fvFallSend(now) {
-    clearTimeout(FV.fallTimer);
+  /* --- Onda e Falloff: il pomello azzurro e' il valore sulla cresta o dentro il raggio --- */
+  function fvFxSend(now) {
     const f = FV.st;
-    if (!f || !f.fall) return;
-    const go = async () => {
-      FV.fallSent = Date.now();
-      const r = await call('inflect_fontFall', { on: true, index: f.fall.index, values: FV.fallVals });
-      if (!r.ok) toast(r.error, 'err');
-    };
-    if (now) return go().then(() => poll(true));
-    const wait = 60 - (Date.now() - FV.fallSent);
-    if (wait <= 0) go(); else FV.fallTimer = setTimeout(go, wait);
+    if (!f) return;
+    const vals = { ...FV.fxVals };
+    if (FV.mode === 'fall' && f.fall) fvQueue('fx', () => call('inflect_fontFall', { on: true, values: vals }), now);
+    else if (FV.mode === 'wave' && f.wave) fvQueue('fx', () => call('inflect_fontWave', { values: vals, valuesOnly: true }), now);
   }
-  async function fvFallSet(on, index, values) {
-    const r = await call('inflect_fontFall', { on, index, values });
+  // Il primo asse (Weight se c'e') va verso l'estremo piu' lontano: cosi' l'effetto si vede subito.
+  function fvStartVals(f) {
+    const a = f.axes.find((x) => x.tag === 'wght') || f.axes[0];
+    return { [a.tag]: a.value - a.min < a.max - a.value ? a.max : a.min };
+  }
+  async function fvSetMode(m) {
+    const f = FV.st;
+    if (!f || !f.axes || m === FV.mode) return;
+    const vals = FV.fxVals || fvStartVals(f);
+    let r = { ok: true };
+    if (FV.mode === 'fall') r = await call('inflect_fontFall', { on: false });
+    if (r.ok && FV.mode === 'wave') r = await call('inflect_fontWaveOff');
+    if (r.ok && m === 'wave') r = await call('inflect_fontWave', { values: vals, width: 4, dur: 1, origin: 'left', loop: 'once' });
+    if (r.ok && m === 'fall') {
+      const list = f.falloffs || [];
+      r = await call('inflect_fontFall', { on: true, add: list.length ? list[0].index : 0, values: vals });
+      if (r.ok && r.created) toast(`${r.created} è al centro del testo. Spostalo o animalo nella comp.`);
+    }
     if (!r.ok) toast(r.error, 'err');
-    else if (r.created) toast(`${r.created} creato al centro del testo. Spostalo o animalo nella comp.`);
-    FV.key = ''; poll(true);
+    FV.key = ''; FV.modeKey = ''; poll(true);
   }
-  function fvFallRender(f) {
-    const box = $('#fvFall');
-    if (!box) return;
-    if (!f) { box.hidden = true; FV.fallKey = ''; return; }
-    box.hidden = false;
-    const fall = f.fall, list = f.falloffs || [];
-    const k = JSON.stringify([fall && fall.index, list]);
-    if (k === FV.fallKey) return;
-    FV.fallKey = k;
-    box.innerHTML = '';
-    const sw = h('span', { class: 'livesw fvwsw' + (fall ? ' is-on' : ''), role: 'switch', tabindex: '0', 'aria-checked': fall ? 'true' : 'false', 'aria-label': 'Falloff', 'data-tip': 'Le lettere vicino al falloff cambiano valori, come le copie nel Cloner' }, h('span', { text: 'Falloff' }), h('i', { class: 'switch', 'aria-hidden': 'true' }));
-    const toggle = () => {
-      if (fall) return fvFallSet(false, 0, {});
-      // Si accende con un effetto visibile: il primo asse (Weight se c'e') va verso l'estremo piu' lontano.
-      const a = f.axes.find((x) => x.tag === 'wght') || f.axes[0];
-      const far = a.value - a.min < a.max - a.value ? a.max : a.min;
-      fvFallSet(true, list.length ? list[0].index : 0, { [a.tag]: far });
-    };
-    sw.addEventListener('click', toggle);
-    sw.addEventListener('keydown', (e) => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); toggle(); } });
-    box.append(sw);
-    if (!fall) { box.append(h('span', { class: 'faint grow', text: 'Le lettere vicino al falloff cambiano' })); return; }
-    const opts = list.map((x) => [String(x.index), x.name]).concat([['new', 'Nuovo falloff']]);
-    const pick = select(opts, String(fall.index), (v) => fvFallSet(true, v === 'new' ? 0 : Number(v), FV.fallVals), { tip: 'Quale falloff: anche quello del Cloner' });
-    const go = h('button', { class: 'btn ghost sm', text: 'Seleziona', 'data-tip': 'Seleziona il falloff nella comp, per spostarlo o animarlo' });
-    go.addEventListener('click', async () => { const r = await call('inflect_fontFallSelect', fall.index); if (!r.ok) toast(r.error, 'err'); poll(true); });
-    box.append(pick, h('span', { class: 'grow' }), go, h('p', { class: 'fvfallhint' }, h('i', { 'aria-hidden': 'true' }), 'Il pomello azzurro è il valore dentro il falloff'));
-  }
-
-  /* --- onda lettera per lettera --- */
-  function fvWaveDefaults() {
-    // Parte dal valore che hai gia' messo e va verso l'estremo piu' lontano.
-    const ax = FV.st.axes, a = ax.find((x) => x.tag === 'wght') || ax[0];
-    const far = a.value - a.min < a.max - a.value ? a.max : a.min;
-    return { tag: a.tag, from: a.value, to: far, width: 4, dur: 1, origin: 'left', loop: false };
-  }
-  async function fvWaveSet(P) {
-    const r = await call('inflect_fontWave', P);
+  async function fvWaveSet(k, v) {
+    const W = { ...FV.st.wave, values: FV.fxVals, [k]: v };
+    delete W.valuesOnly;
+    const r = await call('inflect_fontWave', W);
     if (!r.ok) toast(r.error, 'err');
     poll(true);
   }
-  function fvWaveRender() {
-    const f = FV.st, sw = $('#fvWaveSw'), body = $('#fvWave');
-    if (!sw || !f || !f.axes || !f.axes.length) { FV.waveKey = ''; return; }
-    const W = f.wave, on = !!W;
-    sw.classList.toggle('is-on', on); sw.setAttribute('aria-checked', on);
-    const k = JSON.stringify(W) + JSON.stringify(f.axes.map((a) => a.tag));
-    if (k === FV.waveKey) return;
-    FV.waveKey = k;
-    body.innerHTML = '';
-    if (!on) { add(body, h('p', { class: 'hint', text: 'Un asse che passa da una lettera all’altra. Accendila e scegli quale.' })); fvPreview(null); return; }
-    const P = { ...W };
-    const set = (k2, v) => { P[k2] = v; fvWaveSet(P); };
-    const ax = f.axes.find((a) => a.tag === P.tag) || f.axes[0];
-    const prev = h('div', { class: 'vwell fvwell', role: 'img', 'aria-label': 'Anteprima dell’onda sulle lettere' });
-    add(body,
-      prev,
-      h('p', { class: 'hint', text: 'L’asse scelto si muove da solo, gli altri restano come li hai messi.' }),
-      row('Asse', select(f.axes.map((a) => [a.tag, `${a.tag} ${a.name}`]), P.tag, (v) => { const a = f.axes.find((x) => x.tag === v); set('tag', v); P.from = a.min; P.to = a.max; })),
-      row('Valori', hot(P.from, (v) => set('from', v), { min: ax.min, max: ax.max, step: fvStep(ax) }), h('span', { class: 'faint', text: 'a' }), hot(P.to, (v) => set('to', v), { min: ax.min, max: ax.max, step: fvStep(ax) })),
-      row('Larghezza', hot(P.width, (v) => set('width', Math.max(1, Math.round(v))), { min: 1, max: 40 }), unit('lettere')),
-      row('Durata', hot(P.dur, (v) => set('dur', Math.max(0.04, v)), { min: 0.04, step: 0.1 }), unit('s')),
-      row('Parte da', segc([['left', 'Sinistra'], ['center', 'Centro'], ['right', 'Destra']], P.origin, (v) => set('origin', v))),
-      row('Ripeti', segc([['once', 'Una volta'], ['loop', 'In loop', 'Con loopOut sull’Offset del selettore']], P.loop ? 'loop' : 'once', (v) => set('loop', v === 'loop'))));
-    fvPreview(prev, P, ax);
-  }
-  // Anteprima nel pannello: il testo del layer col font vero, se e' installato sul Mac, e l'onda che passa.
-  function fvPreview(box, P, ax) {
-    if (FV.wavePrev) { cancelAnimationFrame(FV.wavePrev); FV.wavePrev = null; }
+  function fvModeRender(f) {
+    const box = $('#fvMode');
     if (!box) return;
-    const word = (FV.st && FV.st.layer) || 'Testo';
-    const fam = (FV.st && FV.st.font) || '';
-    const line = h('div', { class: 'fvword' });
-    if (fam) line.style.fontFamily = `"${fam}", var(--font)`;
-    const chars = [...word.slice(0, 24)].map((c) => h('span', { text: c === ' ' ? ' ' : c }));
-    add(line, chars); add(box, line);
-    const letters = chars.filter((s) => s.textContent.trim());
-    const N = letters.length, wdt = Math.max(1, P.width);
-    const reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const t0 = performance.now();
-    const frame = (now) => {
-      if (!box.isConnected) return;
-      const dur = Math.max(0.04, P.dur) * 1000, cyc = (dur + 700);
-      let k = reduce ? 0.5 : ((now - t0) % cyc) / dur; if (k > 1) k = 1.2;
-      letters.forEach((s, i) => {
-        let pos;
-        if (P.origin === 'center') { const c = (N - 1) / 2, d = Math.abs(i - c); pos = d - k * (c + wdt); }
-        else { const idx = P.origin === 'right' ? N - 1 - i : i; pos = idx - (-wdt + k * (N + wdt)); }
-        const amt = Math.max(0, 1 - Math.abs(pos + wdt / 2) / (wdt / 2));
-        const v = P.from + (P.to - P.from) * amt;
-        s.style.fontVariationSettings = `'${P.tag}' ${v}`;
+    if (!f) { box.hidden = true; FV.modeKey = ''; return; }
+    box.hidden = false;
+    const W = f.wave, F = f.fall, list = f.falloffs || [];
+    const k = JSON.stringify([FV.mode, W && { ...W, values: 0 }, F && F.list, list]);
+    if (k === FV.modeKey) return;
+    FV.modeKey = k;
+    box.innerHTML = '';
+    add(box, segc([['fixed', 'Fisso', 'Ogni lettera ha i valori degli slider'], ['wave', 'Onda', 'I valori passano da una lettera all’altra'], ['fall', 'Falloff', 'Cambiano le lettere vicino a un falloff, come nel Cloner']], FV.mode, fvSetMode));
+    if (FV.mode === 'wave' && W) {
+      add(box,
+        row('Larghezza', hot(W.width, (v) => fvWaveSet('width', Math.max(1, Math.round(v))), { min: 1, max: 40, tip: 'Quante lettere tocca l’onda insieme' }), unit('lettere')),
+        row('Durata', hot(W.dur, (v) => fvWaveSet('dur', Math.max(0.04, v)), { min: 0.04, step: 0.1, tip: 'Il tempo per attraversare la parola' }), unit('s')),
+        row('Parte da', segc([['left', 'Sinistra'], ['center', 'Centro'], ['right', 'Destra']], W.origin, (v) => fvWaveSet('origin', v))),
+        row('Ripeti', segc([['once', 'Una volta'], ['loop', 'Loop'], ['pingpong', 'Avanti e indietro']], W.loop, (v) => fvWaveSet('loop', v))));
+    }
+    if (FV.mode === 'fall' && F) {
+      // Un falloff per riga, con Seleziona e la x. Dove si sovrappongono la lettera prende il piu' forte.
+      const rows = h('div', { class: 'fvfalls' });
+      F.list.forEach((x) => {
+        const go = h('button', { class: 'btn ghost sm', text: 'Seleziona', 'data-tip': 'Seleziona il falloff nella comp, per spostarlo o animarlo' });
+        go.addEventListener('click', async () => { const r = await call('inflect_fontFallSelect', x.index); if (!r.ok) toast(r.error, 'err'); poll(true); });
+        const del = h('button', { class: 'ibtn sm', 'aria-label': `Togli ${x.name} dal testo`, 'data-tip': 'Toglie il falloff dal testo. Il falloff resta nella comp' });
+        del.innerHTML = '<svg viewBox="0 0 16 16"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7"/></svg>';
+        del.addEventListener('click', () => fvFallCall({ remove: x.index }));
+        rows.append(h('div', { class: 'fvfallrow' }, h('i', { 'aria-hidden': 'true' }), h('span', { class: 'grow', text: x.name || 'Falloff' }), go, del));
       });
-      if (!reduce) FV.wavePrev = requestAnimationFrame(frame);
-    };
-    FV.wavePrev = requestAnimationFrame(frame);
+      const addb = h('button', { class: 'btn ghost sm fvfalladd', 'data-tip': 'Collega un altro falloff: uno della comp o uno nuovo' }, '+ Aggiungi falloff');
+      addb.addEventListener('click', () => {
+        const linked = new Set(F.list.map((x) => x.index));
+        const free = list.filter((x) => !linked.has(x.index)).map((x) => ({ label: x.name, run: () => fvFallCall({ add: x.index }) }));
+        openMenu(addb, free.concat(free.length ? ['-'] : [], [{ label: 'Nuovo falloff', run: () => fvFallCall({ add: 0 }) }]));
+      });
+      if (!F.list.length) rows.append(h('p', { class: 'hint', text: 'Nessun falloff collegato. Aggiungine uno.' }));
+      add(box, rows, addb);
+    }
+    if (FV.mode !== 'fixed') add(box, h('p', { class: 'fvcap' }, h('i', { 'aria-hidden': 'true' }), FV.mode === 'wave' ? 'Azzurro: il valore sulla cresta' : 'Azzurro: il valore dentro il raggio'));
   }
-  (function fvWaveSwitch() {
-    const sw = $('#fvWaveSw');
-    if (!sw) return;
-    const toggle = async (e) => {
-      e.preventDefault(); e.stopPropagation();
-      const f = FV.st;
-      if (!f || !f.axes || !f.axes.length) return;
-      if (f.wave) { const r = await call('inflect_fontWaveOff'); if (!r.ok) toast(r.error, 'err'); }
-      else { $('#fvWaveSec').open = true; await fvWaveSet(fvWaveDefaults()); return; }
-      poll(true);
-    };
-    sw.addEventListener('click', toggle);
-    sw.addEventListener('keydown', (e) => { if (e.key === ' ' || e.key === 'Enter') toggle(e); });
-  })();
+  async function fvFallCall(extra) {
+    const r = await call('inflect_fontFall', { on: true, values: FV.fxVals || {}, ...extra });
+    if (!r.ok) toast(r.error, 'err'); else if (r.created) toast(`${r.created} è al centro del testo. Spostalo o animalo nella comp.`);
+    FV.modeKey = ''; poll(true);
+  }
+
 
   /* ========================================================= espressioni == */
   /*

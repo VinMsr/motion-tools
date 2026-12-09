@@ -1,4 +1,4 @@
-var MT_BUILD = "2.39.2-4af43c71";
+var MT_BUILD = "2.39.3-b7a86e07";
 function inflect_build() { return MT_BUILD; }
 /*
  * Curve \u00b7 host.jsx
@@ -7220,6 +7220,13 @@ function mt_fvDescribe(animator) {
 
 function mt_fvGetAxisProp(layer, animName, axis) {
     var an = mt_fvGetAnimator(layer, animName);
+    // Come gli animatori creati da After Effects: un selettore di intervallo su tutto il testo (0-100%).
+    if (animName === MT_FV_AXES) {
+        try {
+            var sg = mt_fvSelectors(an);
+            if (sg && sg.numProperties === 0) { sg.addProperty("ADBE Text Selector"); an = mt_fvFindAnimator(layer, animName); }
+        } catch (eS) {}
+    }
     var p = mt_fvAxisProp(an, axis);
     if (p) return p;
     var before = [], slots = mt_fvSlots(an), tags = mt_fvTags(an);
@@ -7385,11 +7392,26 @@ function inflect_fontWaveOff() {
 }
 
 /*
- * Crea (o rifa) l'onda. P: { tag, from, to, width, dur, origin: "left"|"center"|"right", loop }.
- * Il valore di partenza va nell'animatore Assi, quello d'arrivo nell'animatore Onda: le lettere fuori
- * dall'onda restano a "from", quelle dentro arrivano a "to". Centro usa due selettori che si allontanano.
- * Se l'onda c'era gia', i keyframe ripartono dallo stesso tempo.
+ * Crea (o rifa) l'onda. P: { values: { wght: 900, ... }, width, dur, origin: "left"|"center"|"right",
+ * loop: "once"|"loop"|"pingpong", valuesOnly }.
+ * L'animatore Onda tiene il valore sulla cresta di ogni asse; fuori dall'onda le lettere restano come
+ * le mettono gli slider. Centro usa due selettori che si allontanano. Se l'onda c'era gia', i keyframe
+ * ripartono dallo stesso tempo. Con valuesOnly cambiano solo i valori sulla cresta, i keyframe restano.
  */
+function mt_fvSetValues(lay, animName, axes, V, t) {
+    var n = 0;
+    for (var tag in V) {
+        if (!V.hasOwnProperty(tag)) continue;
+        var ax = mt_fvAxisFind(axes, tag);
+        if (!ax) continue;
+        var p = mt_fvGetAxisProp(lay, animName, ax);
+        var v = inflect_clamp(Number(V[tag]), ax.min, ax.max);
+        if (p.numKeys > 0) p.setValueAtTime(t, v); else p.setValue(v);
+        n++;
+    }
+    return n;
+}
+
 function inflect_fontWave(json) {
     try {
         var P = inflect_parse(json);
@@ -7398,44 +7420,39 @@ function inflect_fontWave(json) {
         if (!L.length) return inflect_err("Seleziona un layer di testo.");
         var width = Math.max(1, Math.round(Number(P.width) || 4));
         var dur = Math.max(comp.frameDuration, Number(P.dur) || 1);
+        var loop = P.loop === "loop" ? "cycle" : P.loop === "pingpong" ? "pingpong" : "";
         mt_begin("Onda sulle lettere");
         for (var i = 0; i < L.length; i++) {
             var lay = L[i];
             var axes = mt_fvAxes(lay);
-            var a = axes ? mt_fvAxisFind(axes, P.tag) : null;
-            if (!a) continue;
-            var t0 = comp.time, old = mt_fvFindAnimator(lay, MT_FV_WAVE);
+            if (!axes || !axes.length) continue;
+            var old = mt_fvFindAnimator(lay, MT_FV_WAVE);
+            if (P.valuesOnly && old) { mt_fvSetValues(lay, MT_FV_WAVE, axes, P.values || {}, comp.time); n++; continue; }
+            var t0 = comp.time;
             if (old) {
                 try { var s0 = mt_fvSelectors(old).property(1).property("ADBE Text Index Offset"); if (s0.numKeys) t0 = s0.keyTime(1); } catch (eT) {}
                 old.remove();
             }
-            var base = mt_fvGetAxisProp(lay, MT_FV_AXES, a);
-            var from = inflect_clamp(Number(P.from), a.min, a.max), to = inflect_clamp(Number(P.to), a.min, a.max);
-            if (base.numKeys > 0) base.setValueAtTime(comp.time, from); else base.setValue(from);
-            var wp = mt_fvGetAxisProp(lay, MT_FV_WAVE, a);
-            wp.setValue(to);
+            mt_fvSetValues(lay, MT_FV_WAVE, axes, P.values || {}, comp.time);
             var N = mt_fvTextLength(lay);
             var two = P.origin === "center";
-            var count = two ? 2 : 1;
-            for (var s = 0; s < count; s++) {
+            for (var s = 0; s < (two ? 2 : 1); s++) {
                 mt_fvSelectors(mt_fvFindAnimator(lay, MT_FV_WAVE)).addProperty("ADBE Text Selector");
                 var sel = mt_fvSelectors(mt_fvFindAnimator(lay, MT_FV_WAVE)).property(s + 1);
                 mt_fvSetupSelector(sel, width);
-                if (s === 1) sel.property("ADBE Text Range Advanced").property("ADBE Text Selector Mode").setValue(1);
                 var off = sel.property("ADBE Text Index Offset");
-                var c = Math.round(N / 2 - width / 2);
-                var a0, a1;
+                var c = Math.round(N / 2 - width / 2), a0, a1;
                 if (P.origin === "right") { a0 = N; a1 = -width; }
                 else if (two) { a0 = c; a1 = s === 0 ? -width : N; }
                 else { a0 = -width; a1 = N; }
                 off.setValueAtTime(t0, a0);
                 off.setValueAtTime(t0 + dur, a1);
-                off.expression = P.loop ? 'loopOut("cycle")' : "";
+                off.expression = loop ? 'loopOut("' + loop + '")' : "";
             }
             n++;
         }
         mt_end();
-        if (!n) return inflect_err(mt_fvMissing(L, P.tag));
+        if (!n) return inflect_err("I layer selezionati non hanno un font variabile.");
         return inflect_ok({ layers: n });
     } catch (e) { mt_end(); return inflect_err(e); }
 }
@@ -7444,12 +7461,9 @@ function inflect_fontWave(json) {
 function mt_fvWaveRead(layer, axes) {
     var an = mt_fvFindAnimator(layer, MT_FV_WAVE);
     if (!an) return null;
-    var base = mt_fvFindAnimator(layer, MT_FV_AXES), axis = null, wp = null;
-    for (var i = 0; i < axes.length; i++) { wp = mt_fvAxisProp(an, axes[i]); if (wp) { axis = axes[i]; break; } }
-    if (!axis) return null;
-    var bp = mt_fvAxisProp(base, axis);
+    var o = { values: {}, width: 4, dur: 1, origin: "left", loop: "once" };
+    for (var i = 0; i < axes.length; i++) { var wp = mt_fvAxisProp(an, axes[i]); if (wp) o.values[axes[i].tag] = Number(wp.value); }
     var sels = mt_fvSelectors(an);
-    var o = { tag: axis.tag, to: Number(wp.value), from: bp ? Number(bp.valueAtTime(0, false)) : axis.def, width: 4, dur: 1, origin: "left", loop: false };
     if (sels && sels.numProperties > 0) {
         var s1 = sels.property(1);
         o.width = Math.round(Number(s1.property("ADBE Text Index End").value) - Number(s1.property("ADBE Text Index Start").value));
@@ -7458,7 +7472,8 @@ function mt_fvWaveRead(layer, axes) {
             o.dur = Math.round((off.keyTime(2) - off.keyTime(1)) * 1000) / 1000;
             o.origin = sels.numProperties > 1 ? "center" : (off.keyValue(1) > off.keyValue(2) ? "right" : "left");
         }
-        o.loop = !!off.expression;
+        var ex = String(off.expression || "");
+        o.loop = ex.indexOf("pingpong") >= 0 ? "pingpong" : ex ? "loop" : "once";
     }
     return o;
 }
@@ -7480,29 +7495,48 @@ function mt_fvFalloffs(comp) {
     return out;
 }
 
-function mt_fvFallEffect(layer) {
-    var fx = layer.property("ADBE Effect Parade");
-    if (!fx) return null;
-    for (var i = 1; i <= fx.numProperties; i++) if (fx.property(i).name === MT_FV_FALL) return fx.property(i);
-    return null;
+/* I Controlli livello del layer che puntano ai falloff: uno per falloff, il nome inizia sempre con MT_FV_FALL. */
+function mt_fvFallEffects(layer) {
+    var out = [], fx = layer.property("ADBE Effect Parade");
+    if (!fx) return out;
+    for (var i = 1; i <= fx.numProperties; i++) if (String(fx.property(i).name).indexOf(MT_FV_FALL) === 0) out.push(fx.property(i));
+    return out;
 }
 
+/*
+ * Per ogni lettera: il piu' forte tra i falloff collegati (stesso calcolo del Cloner, mtFall).
+ * I falloff si trovano scorrendo gli effetti del layer, cosi' aggiungerne o toglierne non cambia l'espressione.
+ */
 function mt_fvFallExpr() {
-    return ['var F = effect("' + MT_FV_FALL + '")(1);',
-        'var i = textIndex - 1;',
+    return ['var i = textIndex - 1;',
         'var r = sourceRectAtTime(time, false);',
         'var n = Math.max(1, textTotal);',
         'var wp = toWorld([r.left + r.width * (textIndex - 0.5) / n, r.top + r.height / 2]);']
-        .concat(MT_X.fall, ['F ? mtFall(F, wp, 0) * 100 : 0;']).join("\n");
+        .concat(MT_X.fall, [
+        'var w = 0;',
+        'for (var k = 1; k <= thisLayer("ADBE Effect Parade").numProperties; k++) {',
+        '  var E = effect(k);',
+        '  if (E.name.indexOf("' + MT_FV_FALL + '") !== 0) continue;',
+        '  var F = null;',
+        '  try { F = E(1); } catch (eF) { F = null; }',
+        '  if (F) w = Math.max(w, mtFall(F, wp, k));',
+        '}',
+        'w * 100;']).join("\n");
 }
 
-/* Stato del falloff sul layer: a quale falloff punta e i valori degli assi dentro il raggio. */
+/* Stato del falloff sul layer: i falloff collegati e i valori degli assi dentro il raggio. */
 function mt_fvFallRead(layer, axes) {
-    var an = mt_fvFindAnimator(layer, MT_FV_FALL), e = mt_fvFallEffect(layer);
-    if (!an || !e) return null;
-    var o = { index: 0, name: "", values: {} };
-    try { o.index = Number(e.property(1).value) || 0; } catch (eI) {}
-    try { if (o.index) o.name = layer.containingComp.layer(o.index).name; } catch (eN) {}
+    var an = mt_fvFindAnimator(layer, MT_FV_FALL);
+    if (!an) return null;
+    var o = { list: [], values: {} }, E = mt_fvFallEffects(layer), comp = layer.containingComp;
+    for (var e = 0; e < E.length; e++) {
+        var idx = 0;
+        try { idx = Number(E[e].property(1).value) || 0; } catch (eI) {}
+        if (!idx) continue;
+        var nm = "";
+        try { nm = comp.layer(idx).name; } catch (eN) {}
+        o.list.push({ index: idx, name: nm });
+    }
     for (var i = 0; i < axes.length; i++) {
         var p = mt_fvAxisProp(an, axes[i]);
         if (p) o.values[axes[i].tag] = Number(p.value);
@@ -7510,8 +7544,22 @@ function mt_fvFallRead(layer, axes) {
     return o;
 }
 
+/* Un falloff nuovo, al centro del primo layer di testo e grande circa due volte l'altezza del testo. */
+function mt_fvNewFalloff(comp, lay) {
+    var res = inflect_parse(inflect_falloffCreate(1, 0));
+    if (!res.ok) throw new Error(res.error);
+    try {
+        var F = comp.layer(res.index), t0 = lay.property("ADBE Transform Group").property("ADBE Position").value;
+        F.property("ADBE Transform Group").property("ADBE Position").setValue([t0[0], t0[1], t0.length > 2 ? t0[2] : 0]);
+        var sr = lay.sourceRectAtTime(comp.time, false), d = Math.max(80, Math.round(sr.height * 2));
+        mt_set(F, "Dimensione", [d, d], comp.time);
+    } catch (eP) {}
+    return res;
+}
+
 /*
- * P: { on, index, values: { wght: 900, ... } }. index 0 = crea un falloff nuovo sul testo.
+ * P: { on, values: { wght: 900, ... }, add, remove }.
+ * add: indice di un falloff da collegare, 0 = uno nuovo. remove: indice di un falloff da scollegare.
  * Gli assi senza valore restano come sono; un asse col valore uguale a quello fuori non cambia nulla.
  */
 function inflect_fontFall(json) {
@@ -7524,54 +7572,51 @@ function inflect_fontFall(json) {
         if (!P.on) {
             for (var r = 0; r < L.length; r++) {
                 var a0 = mt_fvFindAnimator(L[r], MT_FV_FALL); if (a0) a0.remove();
-                var e0 = mt_fvFallEffect(L[r]); if (e0) e0.remove();
+                var E0 = mt_fvFallEffects(L[r]);
+                for (var q = E0.length - 1; q >= 0; q--) E0[q].remove();
                 n++;
             }
             mt_end();
             return inflect_ok({ layers: n });
         }
-        var idx = Math.round(Number(P.index) || 0);
-        if (!idx || !mt_isFalloff(comp.layer(idx))) {
-            var res = inflect_parse(inflect_falloffCreate(1, 0));
-            if (!res.ok) throw new Error(res.error);
-            idx = res.index; created = res.name;
-            // Al centro del primo layer di testo, cosi' si vede subito.
-            try {
-                var F = comp.layer(idx), t0 = L[0].property("ADBE Transform Group").property("ADBE Position").value;
-                F.property("ADBE Transform Group").property("ADBE Position").setValue([t0[0], t0[1], t0.length > 2 ? t0[2] : 0]);
-                var sr = L[0].sourceRectAtTime(comp.time, false), d = Math.max(80, Math.round(sr.height * 2));
-                mt_set(F, "Dimensione", [d, d], comp.time);
-            } catch (eP) {}
+        var addIdx = -1;
+        if (P.add !== undefined && P.add !== null) {
+            addIdx = Math.round(Number(P.add) || 0);
+            if (!addIdx || !mt_isFalloff(comp.layer(addIdx))) { var nf = mt_fvNewFalloff(comp, L[0]); addIdx = nf.index; created = nf.name; }
         }
+        var remIdx = P.remove ? Math.round(Number(P.remove)) : 0;
         for (var i = 0; i < L.length; i++) {
             var lay = L[i];
             var axes = mt_fvAxes(lay);
             if (!axes || !axes.length) continue;
-            var e = mt_fvFallEffect(lay);
-            if (!e) { var add = lay.property("ADBE Effect Parade").addProperty("ADBE Layer Control"); add.name = MT_FV_FALL; e = mt_fvFallEffect(lay); }
-            e.property(1).setValue(comp.layer(idx).index);
-            var fresh = !mt_fvFindAnimator(lay, MT_FV_FALL);
+            var E = mt_fvFallEffects(lay), has = false;
+            for (var e = E.length - 1; e >= 0; e--) {
+                var v0 = 0;
+                try { v0 = Number(E[e].property(1).value) || 0; } catch (eV) {}
+                if (remIdx && v0 === remIdx) { E[e].remove(); continue; }
+                if (addIdx > 0 && v0 === addIdx) has = true;
+            }
+            if (addIdx > 0 && !has) {
+                var k = mt_fvFallEffects(lay).length + 1;
+                var ctl = lay.property("ADBE Effect Parade").addProperty("ADBE Layer Control");
+                ctl.name = MT_FV_FALL + " " + k;
+                var all = mt_fvFallEffects(lay);
+                all[all.length - 1].property(1).setValue(addIdx);
+            }
             mt_fvGetAnimator(lay, MT_FV_FALL);
-            if (fresh) {
-                mt_fvSelectors(mt_fvFindAnimator(lay, MT_FV_FALL)).addProperty("ADBE Text Expressible Selector");
-                var sel = mt_fvSelectors(mt_fvFindAnimator(lay, MT_FV_FALL)).property(1);
-                try { sel.property("ADBE Text Range Type2").setValue(1); } catch (eB) {}
-                sel.property("ADBE Text Expressible Amount").expression = mt_fvFallExpr();
+            var sg = mt_fvSelectors(mt_fvFindAnimator(lay, MT_FV_FALL));
+            if (sg.numProperties === 0) {
+                sg.addProperty("ADBE Text Expressible Selector");
+                try { mt_fvSelectors(mt_fvFindAnimator(lay, MT_FV_FALL)).property(1).property("ADBE Text Range Type2").setValue(1); } catch (eB) {}
             }
-            var V = P.values || {};
-            for (var tag in V) {
-                if (!V.hasOwnProperty(tag)) continue;
-                var ax = mt_fvAxisFind(axes, tag);
-                if (!ax) continue;
-                var p = mt_fvGetAxisProp(lay, MT_FV_FALL, ax);
-                var v = inflect_clamp(Number(V[tag]), ax.min, ax.max);
-                if (p.numKeys > 0) p.setValueAtTime(comp.time, v); else p.setValue(v);
-            }
+            // L'espressione si riscrive sempre: cosi' i layer fatti con la 2.39.2 passano a quella con piu' falloff.
+            mt_fvSelectors(mt_fvFindAnimator(lay, MT_FV_FALL)).property(1).property("ADBE Text Expressible Amount").expression = mt_fvFallExpr();
+            mt_fvSetValues(lay, MT_FV_FALL, axes, P.values || {}, comp.time);
             n++;
         }
         mt_end();
         if (!n) return inflect_err("I layer selezionati non hanno un font variabile.");
-        return inflect_ok({ layers: n, index: idx, created: created });
+        return inflect_ok({ layers: n, index: addIdx, created: created });
     } catch (e) { mt_end(); return inflect_err(e); }
 }
 

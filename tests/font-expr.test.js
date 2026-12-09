@@ -57,22 +57,27 @@ test('Font: legge gli assi, imposta un valore, crea e toglie un keyframe', () =>
   assert(!ctx.mt_fontState(comp).axes[0].at, 'keyframe tolto');
 });
 
-test('Font: onda da sinistra, al centro, in loop, e tolta', () => {
+test('Font: onda su piu\' assi, da sinistra, al centro, avanti e indietro, e tolta', () => {
   const { ctx, comp, L, call } = setup();
   comp.time = 1;
-  call('inflect_fontWave', JSON.stringify({ tag: 'wght', from: 300, to: 900, width: 4, dur: 1, origin: 'left', loop: false }));
+  call('inflect_fontWave', JSON.stringify({ values: { wght: 900, wdth: 130 }, width: 4, dur: 1, origin: 'left', loop: 'once' }));
   let w = ctx.mt_fontState(comp).wave;
-  assert(w && w.tag === 'wght' && w.from === 300 && w.to === 900 && w.width === 4 && w.dur === 1 && w.origin === 'left' && !w.loop, 'onda riletta: ' + JSON.stringify(w));
-  const off = ctx.mt_fvSelectors(ctx.mt_fvFindAnimator(L, 'Motion Tools · Onda')).property(1).property('ADBE Text Index Offset');
+  assert(w && w.values.wght === 900 && w.values.wdth === 130 && w.width === 4 && w.dur === 1 && w.origin === 'left' && w.loop === 'once', 'onda riletta: ' + JSON.stringify(w));
+  const off = ctx.mt_fvSelectors(ctx.mt_fvFindAnimator(L, 'Motion Tools \u00b7 Onda')).property(1).property('ADBE Text Index Offset');
   assert(off.keyTime(1) === 1 && off.keyValue(1) === -4 && off.keyValue(2) === 15, 'offset da -4 a 15 lettere');
-  comp.time = 3;
-  call('inflect_fontWave', JSON.stringify({ tag: 'wght', from: 300, to: 900, width: 3, dur: 2, origin: 'center', loop: true }));
+  call('inflect_fontWave', JSON.stringify({ values: { wght: 700 }, valuesOnly: true }));
   w = ctx.mt_fontState(comp).wave;
-  assert(w.origin === 'center' && w.loop && w.width === 3 && w.dur === 2, 'onda rifatta: ' + JSON.stringify(w));
-  const an = ctx.mt_fvFindAnimator(L, 'Motion Tools · Onda');
-  assert(ctx.mt_fvSelectors(an).property(1).property('ADBE Text Index Offset').keyTime(1) === 1, 'riparte dallo stesso tempo');
-  call('inflect_fontWave', JSON.stringify({ tag: 'wght', from: 300, to: 900, width: 3, dur: 2, origin: 'right', loop: false }));
-  assert(ctx.mt_fontState(comp).wave.origin === 'right', 'da destra');
+  assert(w.values.wght === 700 && w.dur === 1, 'solo i valori: ' + JSON.stringify(w));
+  comp.time = 3;
+  call('inflect_fontWave', JSON.stringify({ values: { wght: 700 }, width: 3, dur: 2, origin: 'center', loop: 'pingpong' }));
+  w = ctx.mt_fontState(comp).wave;
+  assert(w.origin === 'center' && w.loop === 'pingpong' && w.width === 3 && w.dur === 2, 'onda rifatta: ' + JSON.stringify(w));
+  const an = ctx.mt_fvFindAnimator(L, 'Motion Tools \u00b7 Onda');
+  const o1 = ctx.mt_fvSelectors(an).property(1).property('ADBE Text Index Offset');
+  assert(o1.keyTime(1) === 1 && /pingpong/.test(o1.expression), 'stesso tempo, loopOut pingpong');
+  call('inflect_fontWave', JSON.stringify({ values: { wght: 700 }, width: 3, dur: 2, origin: 'right', loop: 'loop' }));
+  w = ctx.mt_fontState(comp).wave;
+  assert(w.origin === 'right' && w.loop === 'loop', 'da destra in loop');
   call('inflect_fontWaveOff');
   assert(ctx.mt_fontState(comp).wave === null, 'onda tolta');
 });
@@ -151,23 +156,35 @@ test('Font: ritrova l\'asse aggiunto da una versione precedente (animatore senza
   assert(AG.numProperties === 1, 'nessun animatore in piu\'');
 });
 
-test('Font: falloff nuovo sul testo, valori dentro il raggio, cambio falloff, spento', () => {
-  const { ctx, comp, L, AG, call } = setup();
-  const r = call('inflect_fontFall', JSON.stringify({ on: true, index: 0, values: { wght: 900 } }));
+test('Font: piu\' falloff sul testo, valori dentro il raggio, togli, spento', () => {
+  const { ctx, comp, L, call } = setup();
+  // Il Controllo livello vero segue il layer anche quando cambia indice; quello finto no:
+  // i due falloff si creano prima di collegarli, cosi' gli indici non si spostano piu'.
+  const r = call('inflect_fontFall', JSON.stringify({ on: true, add: 0, values: { wght: 900 } }));
   assert(r.created && r.index > 0, 'falloff creato');
+  call('inflect_fontFall', JSON.stringify({ on: true, remove: r.index }));
+  const f2 = JSON.parse(ctx.inflect_falloffCreate(1, 0)); ctx.mt_flushUndo();
+  const ids = ctx.mt_fvFalloffs(comp).map((x) => x.index);
+  r.index = ids[1]; const r2 = { index: ids[0] };
+  call('inflect_fontFall', JSON.stringify({ on: true, add: r.index, values: { wght: 900 } }));
   let st = ctx.mt_fontState(comp);
-  assert(st.fall && st.fall.index === r.index && st.fall.values.wght === 900, 'falloff letto: ' + JSON.stringify(st.fall));
-  assert(st.falloffs.length === 1, 'un falloff nella comp');
-  const an = ctx.mt_fvFindAnimator(L, 'Motion Tools · Falloff');
-  const amt = ctx.mt_fvSelectors(an).property(1).property('ADBE Text Expressible Amount');
-  assert(/mtFall\(F, wp, 0\) \* 100/.test(amt.expression) && /textIndex/.test(amt.expression), 'espressione del selettore');
-  call('inflect_fontFall', JSON.stringify({ on: true, index: r.index, values: { wght: 800, wdth: 130 } }));
+  assert(st.fall && st.fall.list.length === 1 && st.fall.list[0].index === r.index && st.fall.values.wght === 900, 'falloff letto: ' + JSON.stringify(st.fall));
+  const amt = () => ctx.mt_fvSelectors(ctx.mt_fvFindAnimator(L, 'Motion Tools \u00b7 Falloff')).property(1).property('ADBE Text Expressible Amount');
+  assert(/Math\.max\(w, mtFall\(F, wp, k\)\)/.test(amt().expression) && /textIndex/.test(amt().expression), 'espressione con piu\' falloff');
+  call('inflect_fontFall', JSON.stringify({ on: true, add: r2.index, values: { wght: 800, wdth: 130 } }));
   st = ctx.mt_fontState(comp);
+  assert(st.fall.list.length === 2 && st.falloffs.length === 2, 'due falloff: ' + JSON.stringify(st.fall.list));
   assert(st.fall.values.wght === 800 && st.fall.values.wdth === 130, 'due assi: ' + JSON.stringify(st.fall.values));
-  assert(ctx.mt_fvSelectors(ctx.mt_fvFindAnimator(L, 'Motion Tools · Falloff')).numProperties === 1, 'un solo selettore');
-  call('inflect_fontFallSelect', r.index);
-  L.selected = true; comp.layer(r.index).selected = false;
+  call('inflect_fontFall', JSON.stringify({ on: true, add: r.index }));
+  assert(ctx.mt_fontState(comp).fall.list.length === 2, 'lo stesso falloff non si collega due volte');
+  assert(ctx.mt_fvSelectors(ctx.mt_fvFindAnimator(L, 'Motion Tools \u00b7 Falloff')).numProperties === 1, 'un solo selettore');
+  call('inflect_fontFall', JSON.stringify({ on: true, remove: r.index }));
+  st = ctx.mt_fontState(comp);
+  assert(st.fall.list.length === 1 && st.fall.list[0].index === r2.index, 'tolto il primo: ' + JSON.stringify(st.fall.list));
+  call('inflect_fontFallSelect', r2.index);
+  L.selected = true; comp.layer(r2.index).selected = false;
   call('inflect_fontFall', JSON.stringify({ on: false }));
   st = ctx.mt_fontState(comp);
-  assert(st.fall === null && !ctx.mt_fvFindAnimator(L, 'Motion Tools · Falloff'), 'falloff tolto dal testo');
+  assert(st.fall === null && !ctx.mt_fvFallEffects(L).length, 'falloff tolto dal testo');
 });
+

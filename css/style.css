@@ -1406,3 +1406,34 @@ input.exsearch { margin: 0 12px 8px; width: calc(100% - 24px); }
 .fvtrack input.fvrange2::-webkit-slider-thumb { width: 10px; height: 10px; margin-top: -4px; border-radius: 50%; background: var(--bg); box-shadow: inset 0 0 0 2px var(--accent); }
 .fvband { position: absolute; top: 7px; height: 2px; background: var(--accent); opacity: .55; pointer-events: none; }
 .fvtop input.fvval2 { color: var(--accent); width: 44px; }
+
+/* --- 2.39.3 · Fisso, Onda, Falloff ------------------------------------------- */
+.fvmode { display: flex; flex-direction: column; gap: 4px; padding: 8px 12px 4px; }
+.fvmode > .seg { display: flex; }
+.fvmode > .seg button { flex: 1; }
+.fvmode .prow .plabel { width: 64px; }
+.fvmode .prow .seg { flex: 1; display: flex; }
+.fvmode .prow .seg button { flex: 1; padding: 0 4px; }
+.fvpair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 16px; }
+.fvpair .prow .plabel { width: 64px; }
+.fvpair .prow:last-child .plabel { width: 48px; }
+.fvmode .select { max-width: 150px; }
+.fvcap { display: flex; align-items: center; gap: 8px; height: 24px; margin: 0; color: var(--faint); }
+.fvcap i { width: 10px; height: 10px; border-radius: 50%; box-shadow: inset 0 0 0 2px var(--accent); flex: none; box-sizing: border-box; }
+/* Il bianco va dal default al valore: per Slant e gli assi con lo zero in mezzo si legge da che parte sei. */
+input.fvrange::-webkit-slider-runnable-track { background: linear-gradient(to right, var(--line) 0 var(--a, 0%), var(--strong) var(--a, 0%) var(--b, 0%), var(--line) var(--b, 0%) 100%); }
+.fvreset { box-shadow: none; color: var(--muted); }
+.fvtop input.fvval { border-bottom: 1px dashed rgba(236,236,239,.45); border-radius: 0; }
+.fvtop input.fvval2 { border-bottom-color: rgba(74,163,255,.6); }
+.fvmm { font-size: 11px; line-height: 16px; }
+.fvmode .prow { flex-wrap: nowrap; }
+.fvmode input[type="number"] { width: 40px; flex: none; }
+.fvpair .prow .unit { white-space: nowrap; }
+.fvtop input.fvval, .fvtop input.fvval2 { width: 40px; padding: 0 2px; }
+/* Il blocco della modalita': una card un gradino piu' chiara, come nel canvas */
+.fvmode { margin: 8px 12px 4px; padding: 8px; border-radius: 8px; background: var(--raised); box-shadow: inset 0 0 0 1px rgba(255,255,255,.08); }
+.fvfalls { display: flex; flex-direction: column; gap: 2px; margin-top: 4px; }
+.fvfallrow { display: flex; align-items: center; gap: 4px; height: 28px; padding: 0 0 0 8px; border-radius: 6px; background: var(--well); min-width: 0; }
+.fvfallrow > i { width: 8px; height: 8px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--accent); flex: none; margin-right: 4px; box-sizing: border-box; }
+.fvfallrow .grow { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fvfalladd { align-self: flex-start; margin-left: -4px; }
