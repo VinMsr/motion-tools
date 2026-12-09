@@ -34,9 +34,48 @@ function mt_fvAxes(layer) {
     if (!data) return out;
     for (var i = 0; i < data.length; i++) {
         var a = data[i];
-        out.push({ tag: String(a.tag).replace(/^\s+|\s+$/g, ""), name: String(a.name || a.tag), min: Number(a.minValue), max: Number(a.maxValue), def: Number(a.defaultValue) });
+        out.push({ tag: String(a.tag).replace(/^\s+|\s+$/g, ""), name: String(a.name || a.tag),
+            min: mt_fvField(a, ["minValue", "min", "minimum", "axisMin", "minVal"], "min"),
+            max: mt_fvField(a, ["maxValue", "max", "maximum", "axisMax", "maxVal"], "max"),
+            def: mt_fvField(a, ["defaultValue", "default", "def", "axisDefault", "defaultVal"], "def") });
     }
     return out;
+}
+
+/*
+ * Un numero da un oggetto di After Effects, provando piu' nomi: in alcune versioni i campi degli assi
+ * non si chiamano come nell'esempio di Adobe (minValue, maxValue, defaultValue). Se nessun nome funziona,
+ * si cercano tra le proprieta' dell'oggetto quelle che contengono la parola (min, max, def).
+ */
+function mt_fvField(o, names, word) {
+    var v;
+    for (var i = 0; i < names.length; i++) {
+        try { v = Number(o[names[i]]); } catch (e) { v = NaN; }
+        if (!isNaN(v)) return v;
+    }
+    var keys = [];
+    try { var rp = o.reflect.properties; for (var r = 0; r < rp.length; r++) keys.push(String(rp[r].name)); } catch (eR) {}
+    try { for (var k in o) keys.push(String(k)); } catch (eK) {}
+    for (var j = 0; j < keys.length; j++) {
+        if (keys[j].toLowerCase().indexOf(word) < 0) continue;
+        try { v = Number(o[keys[j]]); } catch (e2) { v = NaN; }
+        if (!isNaN(v)) return v;
+    }
+    return NaN;
+}
+
+/* Limiti e default mancanti: si prendono dalla proprieta' dell'asse nell'animatore, se c'e'. */
+function mt_fvFillLimits(axes, an) {
+    for (var i = 0; i < axes.length; i++) {
+        var a = axes[i];
+        if (!isNaN(a.min) && !isNaN(a.max) && !isNaN(a.def)) continue;
+        var p = an ? mt_fvAxisProp(an, a) : null;
+        try { if (p && isNaN(a.min) && p.hasMin) a.min = Number(p.minValue); } catch (e1) {}
+        try { if (p && isNaN(a.max) && p.hasMax) a.max = Number(p.maxValue); } catch (e2) {}
+        if (isNaN(a.min) || isNaN(a.max)) { a.guess = true; if (isNaN(a.min)) a.min = 0; if (isNaN(a.max)) a.max = 1000; }
+        if (isNaN(a.def)) a.def = a.min;
+    }
+    return axes;
 }
 
 function mt_fvFontName(layer) {
@@ -193,6 +232,7 @@ function mt_fontState(comp) {
         axes = keep;
     }
     var an = mt_fvFindAnimator(lay, MT_FV_AXES), t = comp.time, fd = comp.frameDuration;
+    mt_fvFillLimits(axes, an);
     for (var i = 0; i < axes.length; i++) {
         var a = axes[i], p = mt_fvAxisProp(an, a);
         a.value = a.def;
@@ -221,9 +261,10 @@ function inflect_fontSet(tag, value) {
             var axes = mt_fvAxes(L[i]);
             var a = axes ? mt_fvAxisFind(axes, tag) : null;
             if (!a) continue;
-            var v = inflect_clamp(Number(value), a.min, a.max);
             var p = mt_fvGetAxisProp(L[i], MT_FV_AXES, a);
             if (!p) continue;
+            mt_fvFillLimits([a], mt_fvFindAnimator(L[i], MT_FV_AXES));
+            var v = inflect_clamp(Number(value), a.min, a.max);
             if (p.numKeys > 0) p.setValueAtTime(comp.time, v); else p.setValue(v);
             // Si rilegge subito: se After Effects tiene un altro numero, il pannello deve dirlo con i dati veri.
             if (!warn) warn = mt_fvCheck(L[i], p, a, v, comp.time);
@@ -333,6 +374,7 @@ function mt_fvSetValues(lay, animName, axes, V, t) {
         var ax = mt_fvAxisFind(axes, tag);
         if (!ax) continue;
         var p = mt_fvGetAxisProp(lay, animName, ax);
+        mt_fvFillLimits([ax], mt_fvFindAnimator(lay, animName));
         var v = inflect_clamp(Number(V[tag]), ax.min, ax.max);
         if (p.numKeys > 0) p.setValueAtTime(t, v); else p.setValue(v);
         n++;

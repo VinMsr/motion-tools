@@ -199,3 +199,17 @@ test('Font: se After Effects non prende il valore, il messaggio dice cosa ha let
   const ok = (p.setValue = function (v) { this.value = v; }, call('inflect_fontSet', 'wght', 700));
   assert(!ok.warn, 'nessun avviso quando il valore torna');
 });
+
+test('Font: assi con altri nomi dei campi, o senza limiti (presi dalla proprieta\')', () => {
+  const { ctx, comp, T, AG, call } = setup();
+  // Come sul Mac di Vin: minValue e maxValue non ci sono.
+  T.property('ADBE Text Document').value = { text: 'Ciao', fontObject: { familyName: 'Team Sans', designAxesData: [{ tag: 'wght', name: 'Weight', min: 10, max: 900, default: 400 }, { tag: 'wdth', name: 'Width' }] } };
+  let st = ctx.mt_fontState(comp);
+  assert(st.axes[0].min === 10 && st.axes[0].max === 900 && st.axes[0].def === 400, 'nomi diversi: ' + JSON.stringify(st.axes[0]));
+  assert(st.axes[1].guess, 'senza limiti: provvisori');
+  // La proprieta' vera ha i limiti del font: si usano appena esiste.
+  const orig = AG.addProperty; AG.addProperty = (mn) => { const a = orig(mn); const g = a.property('ADBE Text Animator Properties'); const add = g.addVariableFontAxis; g.addVariableFontAxis = (tag) => { add(tag); g._kids.forEach((k) => { if (k.name === 'Font Axis Width') { k.hasMin = true; k.minValue = 10; k.hasMax = true; k.maxValue = 900; } }); }; return a; };
+  const r = call('inflect_fontSet', 'wdth', 500);
+  st = ctx.mt_fontState(comp);
+  assert(st.axes[1].min === 10 && st.axes[1].max === 900 && !st.axes[1].guess && st.axes[1].value === 500 && !r.warn, 'limiti dalla proprieta\': ' + JSON.stringify(st.axes[1]) + ' ' + r.warn);
+});
