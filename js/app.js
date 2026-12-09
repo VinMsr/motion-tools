@@ -4973,7 +4973,14 @@
       if (FV.after && !FV.drag) { FV.after = false; poll(true); }
     })();
   }
-  function fvSend(tag, v, now) { fvQueue('set:' + tag, () => call('inflect_fontSet', tag, v), now); }
+  function fvSend(tag, v, now) {
+    fvQueue('set:' + tag, async () => {
+      const r = await call('inflect_fontSet', tag, v);
+      // Valore non preso da After Effects: il messaggio resta nella barra di stato, con i numeri da mandare.
+      if (r.ok && r.warn && now) toast(r.warn, 'err');
+      return r;
+    }, now);
+  }
   function fvRow(a, fall) {
     const pct = (v) => ((v - a.min) / (a.max - a.min || 1)) * 100;
     const key = h('button', { class: 'fvkey' + (a.anim ? ' anim' : '') + (a.at ? ' at' : ''), 'aria-pressed': a.anim ? 'true' : 'false',

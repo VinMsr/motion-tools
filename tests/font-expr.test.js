@@ -188,3 +188,14 @@ test('Font: piu\' falloff sul testo, valori dentro il raggio, togli, spento', ()
   assert(st.fall === null && !ctx.mt_fvFallEffects(L).length, 'falloff tolto dal testo');
 });
 
+
+test('Font: se After Effects non prende il valore, il messaggio dice cosa ha letto', () => {
+  const { ctx, comp, L, call } = setup();
+  call('inflect_fontSet', 'wght', 500);
+  const p = ctx.mt_fvAxisProp(ctx.mt_fvFindAnimator(L, 'Motion Tools · Assi'), { tag: 'wght', name: 'Weight' });
+  p.setValue = function () { this.value = 100; };
+  const r = call('inflect_fontSet', 'wght', 820);
+  assert(/ho scritto 820/.test(r.warn) && /dice 100/.test(r.warn) && /Font Axis Weight/.test(r.warn), r.warn);
+  const ok = (p.setValue = function (v) { this.value = v; }, call('inflect_fontSet', 'wght', 700));
+  assert(!ok.warn, 'nessun avviso quando il valore torna');
+});
