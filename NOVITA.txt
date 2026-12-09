@@ -1,3 +1,6 @@
+Motion Tools 2.40.1
+- Font, Falloff: il testo non vibra più. Per stimare dove sta ogni lettera, l'espressione misurava la larghezza del testo a ogni fotogramma. Il falloff però cambia quella larghezza, quindi le posizioni si spostavano e i valori oscillavano. Ora la misura si prende una volta sola, all'inizio del layer. I testi che hanno già un falloff si aggiornano appena tocchi un valore o un falloff nella scheda Font.
+
 Motion Tools 2.40.0
 - Nuova scheda Colori, nel gruppo Progetto tra Analisi e Note. Elenca i colori di solidi, testi (riempimento e traccia), forme, effetti, stili del livello e sfondo della comp. Funziona anche sui progetti che esistono già.
   - Cerchi nella Selezione, nella Comp aperta o in tutto il Progetto;
