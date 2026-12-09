@@ -1,3 +1,8 @@
+Motion Tools 2.39.3
+- Font: gli slider non scattano più. Mentre trascini parte una sola richiesta alla volta verso After Effects, sempre con l'ultimo valore. Prima si accumulava una coda e After Effects continuava ad aggiornare anche dopo che avevi lasciato il mouse.
+- Font: un clic sullo slider non si perde più. Le righe non vengono più ridisegnate a ogni lettura, si aggiornano solo i valori.
+- Font: l'animatore "Motion Tools · Assi" ha un selettore di intervallo su tutto il testo, come quelli creati da After Effects.
+
 Motion Tools 2.39.2
 - Font: ora gli slider funzionano davvero. After Effects tiene nell'animatore otto posti fissi per gli assi e, quando ne aggiungi uno, riempie il primo libero chiamandolo per esempio "Font Axis Width". Il pannello contava le proprietà dell'animatore, che invece restano sempre le stesse, e così dava l'errore "non ha aggiunto l'asse". Adesso legge quei posti.
 - Sui layer dove l'errore era già comparso non serve cancellare niente: il pannello ritrova l'asse che After Effects aveva aggiunto.

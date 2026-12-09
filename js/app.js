@@ -1531,6 +1531,7 @@
 
   // Sincronizzazione con After Effects: una sola chiamata leggera, frequente mentre usi il pannello.
   async function poll(force) {
+    if (currentView() === 'font' && (FV.drag || FV.busy) && force !== true) return;
     if (polling) return;
     if (document.hidden && force !== true) return;
     pollCount++;
@@ -4943,13 +4944,27 @@
     if (FV.drag) return;
     fvRender();
   }
-  function fvSend(tag, v, now) {
-    clearTimeout(FV.timer);
-    const go = async () => { FV.sent = Date.now(); const r = await call('inflect_fontSet', tag, v); if (!r.ok) toast(r.error, 'err'); };
-    if (now) return go().then(() => poll(true));
-    const wait = 60 - (Date.now() - FV.sent);
-    if (wait <= 0) go(); else FV.timer = setTimeout(go, wait);
+  /*
+   * Una sola chiamata alla volta verso After Effects: mentre una e' in corso si tiene da parte solo
+   * l'ultimo valore. Cosi' trascinando non si forma una coda che After Effects smaltisce in ritardo.
+   */
+  function fvQueue(key, fn, done) {
+    FV.want = FV.want || {};
+    FV.want[key] = fn;
+    if (done) FV.after = true;
+    if (FV.busy) return;
+    FV.busy = true;
+    (async () => {
+      while (Object.keys(FV.want).length) {
+        const k = Object.keys(FV.want)[0], f = FV.want[k];
+        delete FV.want[k];
+        try { const r = await f(); if (r && !r.ok) toast(r.error, 'err'); } catch (e) {}
+      }
+      FV.busy = false;
+      if (FV.after && !FV.drag) { FV.after = false; poll(true); }
+    })();
   }
+  function fvSend(tag, v, now) { fvQueue('set:' + tag, () => call('inflect_fontSet', tag, v), now); }
   function fvRow(a, fall) {
     const pct = (v) => ((v - a.min) / (a.max - a.min || 1)) * 100;
     const key = h('button', { class: 'fvkey' + (a.anim ? ' anim' : '') + (a.at ? ' at' : ''), 'aria-pressed': a.anim ? 'true' : 'false',
@@ -4991,10 +5006,25 @@
     const step = fvTickStep(a.max - a.min), ticks = h('div', { class: 'fvticks', 'aria-hidden': 'true' });
     for (let v = Math.ceil(a.min / step) * step; v <= a.max + 1e-9; v += step) ticks.append(h('i', { style: `left:${pct(v)}%` }));
     ticks.append(h('i', { class: 'def', style: `left:${pct(a.def)}%` }));
-    return h('div', { class: 'fvrow' },
+    const row = h('div', { class: 'fvrow' },
       h('div', { class: 'fvtop' }, key, h('span', { class: 'fvtag', text: a.tag }), h('span', { class: 'fvname', text: a.name }), val, val2, reset),
       h('div', { class: 'fvtrack' + (fall ? ' two' : '') }, range, band, range2), ticks,
       h('div', { class: 'fvmm', 'aria-hidden': 'true' }, h('span', { text: fvNum(a.min) }), h('span', { text: fvNum(a.max) })));
+    // Valori nuovi letti da After Effects: si aggiornano sul posto, senza toccare il campo che stai usando.
+    row._update = (b) => {
+      a = b;
+      key.className = 'fvkey' + (b.anim ? ' anim' : '') + (b.at ? ' at' : '');
+      key.setAttribute('aria-pressed', b.anim ? 'true' : 'false');
+      if (document.activeElement !== val) val.value = fvNum(b.value);
+      if (document.activeElement !== range) range.value = b.value;
+      if (fall && FV.fallVals) {
+        fval = FV.fallVals[b.tag] ?? b.value;
+        if (document.activeElement !== range2) range2.value = fval;
+        if (document.activeElement !== val2) val2.value = fvNum(fval);
+      }
+      paint(parseFloat(range.value));
+    };
+    return row;
   }
   function fvRender() {
     const f = FV.st, box = $('#fvAxes'), empty = $('#fvEmpty');
@@ -5010,25 +5040,22 @@
     const fall = axes && f.fall ? f.fall : null;
     if (fall) FV.fallVals = { ...fall.values }; else FV.fallVals = null;
     fvFallRender(axes ? f : null);
-    const k = JSON.stringify(axes) + '|' + (f && f.layer) + '|' + JSON.stringify(fall);
-    if (k !== FV.key) { FV.key = k; box.innerHTML = ''; if (axes) axes.forEach((a) => box.append(fvRow(a, !!fall))); }
+    // Si ricostruisce solo se cambiano layer, assi o falloff acceso; i valori si aggiornano sul posto.
+    const k = JSON.stringify(axes ? axes.map((a) => [a.tag, a.min, a.max, a.def]) : null) + '|' + (f && f.layer) + '|' + !!fall;
+    if (k !== FV.key) { FV.key = k; box.innerHTML = ''; FV.rows = {}; if (axes) axes.forEach((a) => { const r = fvRow(a, !!fall); FV.rows[a.tag] = r; box.append(r); }); }
+    else if (axes) axes.forEach((a) => { const r = FV.rows && FV.rows[a.tag]; if (r) r._update(a); });
     fvWaveRender();
   }
 
   /* --- falloff: gli stessi del Cloner, il pomello azzurro e' il valore dentro il raggio --- */
   function fvFallSend(now) {
-    clearTimeout(FV.fallTimer);
     const f = FV.st;
     if (!f || !f.fall) return;
-    const go = async () => {
-      FV.fallSent = Date.now();
-      const r = await call('inflect_fontFall', { on: true, index: f.fall.index, values: FV.fallVals });
-      if (!r.ok) toast(r.error, 'err');
-    };
-    if (now) return go().then(() => poll(true));
-    const wait = 60 - (Date.now() - FV.fallSent);
-    if (wait <= 0) go(); else FV.fallTimer = setTimeout(go, wait);
+    const vals = { ...FV.fallVals }, idx = f.fall.index;
+    fvQueue('fall', () => call('inflect_fontFall', { on: true, index: idx, values: vals }), now);
   }
+  // Rilasciando il mouse ovunque (anche fuori dallo slider) il trascinamento finisce.
+  window.addEventListener('pointerup', () => { if (!FV.drag) return; FV.drag = false; if (!FV.busy) poll(true); else FV.after = true; }, true);
   async function fvFallSet(on, index, values) {
     const r = await call('inflect_fontFall', { on, index, values });
     if (!r.ok) toast(r.error, 'err');

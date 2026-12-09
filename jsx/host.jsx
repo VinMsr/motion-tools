@@ -1,4 +1,4 @@
-var MT_BUILD = "2.39.2-4af43c71";
+var MT_BUILD = "2.39.3-f227c90b";
 function inflect_build() { return MT_BUILD; }
 /*
  * Curve \u00b7 host.jsx
@@ -7220,6 +7220,13 @@ function mt_fvDescribe(animator) {
 
 function mt_fvGetAxisProp(layer, animName, axis) {
     var an = mt_fvGetAnimator(layer, animName);
+    // Come gli animatori creati da After Effects: un selettore di intervallo su tutto il testo (0-100%).
+    if (animName === MT_FV_AXES) {
+        try {
+            var sg = mt_fvSelectors(an);
+            if (sg && sg.numProperties === 0) { sg.addProperty("ADBE Text Selector"); an = mt_fvFindAnimator(layer, animName); }
+        } catch (eS) {}
+    }
     var p = mt_fvAxisProp(an, axis);
     if (p) return p;
     var before = [], slots = mt_fvSlots(an), tags = mt_fvTags(an);
