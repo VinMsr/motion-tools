@@ -171,6 +171,7 @@ test('Font: piu\' falloff sul testo, valori dentro il raggio, togli, spento', ()
   assert(st.fall && st.fall.list.length === 1 && st.fall.list[0].index === r.index && st.fall.values.wght === 900, 'falloff letto: ' + JSON.stringify(st.fall));
   const amt = () => ctx.mt_fvSelectors(ctx.mt_fvFindAnimator(L, 'Motion Tools \u00b7 Falloff')).property(1).property('ADBE Text Expressible Amount');
   assert(/Math\.max\(w, mtFall\(F, wp, k\)\)/.test(amt().expression) && /textIndex/.test(amt().expression), 'espressione con piu\' falloff');
+  assert(/sourceRectAtTime\(inPoint, false\)/.test(amt().expression), 'misura fissa: niente vibrazione');
   call('inflect_fontFall', JSON.stringify({ on: true, add: r2.index, values: { wght: 800, wdth: 130 } }));
   st = ctx.mt_fontState(comp);
   assert(st.fall.list.length === 2 && st.falloffs.length === 2, 'due falloff: ' + JSON.stringify(st.fall.list));

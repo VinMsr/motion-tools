@@ -479,7 +479,9 @@ function mt_fvFallEffects(layer) {
  */
 function mt_fvFallExpr() {
     return ['var i = textIndex - 1;',
-        'var r = sourceRectAtTime(time, false);',
+        // Misura fissa, all'inizio del layer: se si misurasse a ogni fotogramma, il falloff cambierebbe la
+        // larghezza del testo, che cambierebbe le posizioni stimate, che cambierebbero il falloff: il testo vibra.
+        'var r = sourceRectAtTime(inPoint, false);',
         'var n = Math.max(1, textTotal);',
         'var wp = toWorld([r.left + r.width * (textIndex - 0.5) / n, r.top + r.height / 2]);']
         .concat(MT_X.fall, [
