@@ -1,3 +1,6 @@
+Motion Tools 2.39.4
+- Font: dopo ogni valore il pannello lo rilegge da After Effects. Se After Effects ne tiene un altro (per esempio lo slider torna a 100), nella barra di stato compare un messaggio con il valore scritto, quello riletto, i limiti dell'asse e gli animatori del layer. Mandatelo a Vin: serve a capire perché il valore non viene preso.
+
 Motion Tools 2.39.3
 - Font: gli slider non scattano più. Mentre trascini parte una sola richiesta alla volta verso After Effects, sempre con l'ultimo valore. Prima si accumulava una coda e After Effects continuava ad aggiornare anche dopo che avevi lasciato il mouse.
 - Font: un clic sullo slider non si perde più. Le righe non vengono più ridisegnate a ogni lettura, si aggiornano solo i valori.

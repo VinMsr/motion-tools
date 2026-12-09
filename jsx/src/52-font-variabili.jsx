@@ -214,7 +214,7 @@ function mt_fontState(comp) {
 function inflect_fontSet(tag, value) {
     try {
         var comp = inflect_activeComp();
-        var L = mt_fvTextLayers(comp), n = 0;
+        var L = mt_fvTextLayers(comp), n = 0, warn = "";
         if (!L.length) return inflect_err("Seleziona un layer di testo.");
         mt_begin("Asse del font");
         for (var i = 0; i < L.length; i++) {
@@ -225,12 +225,30 @@ function inflect_fontSet(tag, value) {
             var p = mt_fvGetAxisProp(L[i], MT_FV_AXES, a);
             if (!p) continue;
             if (p.numKeys > 0) p.setValueAtTime(comp.time, v); else p.setValue(v);
+            // Si rilegge subito: se After Effects tiene un altro numero, il pannello deve dirlo con i dati veri.
+            if (!warn) warn = mt_fvCheck(L[i], p, a, v, comp.time);
             n++;
         }
         mt_end();
         if (!n) return inflect_err(mt_fvMissing(L, tag));
-        return inflect_ok({ layers: n });
+        return inflect_ok({ layers: n, warn: warn });
     } catch (e) { mt_end(); return inflect_err(e); }
+}
+
+/* Valore scritto e valore riletto: se non coincidono, un messaggio con tutto quello che serve per capire. */
+function mt_fvCheck(layer, p, a, v, t) {
+    var back = NaN;
+    try { back = Number(p.valueAtTime(t, false)); } catch (e) {}
+    if (!isNaN(back) && Math.abs(back - v) <= 0.5) return "";
+    var lim = "";
+    try { if (p.hasMin) lim += " min " + p.minValue; if (p.hasMax) lim += " max " + p.maxValue; } catch (eL) {}
+    var anims = [], g = mt_fvAnimators(layer);
+    try { for (var i = 1; i <= g.numProperties; i++) anims.push(g.property(i).name); } catch (eA) {}
+    var slots = mt_fvSlots(mt_fvFindAnimator(layer, MT_FV_AXES)), sl = [];
+    for (var k = 0; k < slots.length; k++) if (slots[k].name) { var sv = "?"; try { sv = slots[k].valueAtTime(t, false); } catch (eS) {} sl.push(slots[k].name + " = " + sv); }
+    return a.tag + ": ho scritto " + v + " su \"" + p.name + "\" [" + p.matchName + "], After Effects ora dice " + back +
+        ". Font da " + a.min + " a " + a.max + " (default " + a.def + ")." + (lim ? " Limiti della propriet\u00e0:" + lim + "." : "") +
+        " Animatori: " + anims.join(", ") + ". Assi: " + sl.join(", ") + ".";
 }
 
 /*
