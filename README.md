@@ -65,4 +65,4 @@ Le curve salvate nei progetti restano nei file .aep.
 ## Problemi
 
 - **Il pannello non compare nel menu Estensioni:** chiudi After Effects del tutto (Cmd+Q su Mac) e riaprilo. Se ancora non c'è, rilancia l'installazione.
-- **Un errore in rosso nella barra in basso:** fai clic sul messaggio per copiarlo e mandalo a Vin. Dentro ci sono già la versione e i dettagli.
+- **Un errore in rosso nella barra in basso:** fai clic sul messaggio per copiarlo e mandalo a Vincenzo. Dentro ci sono già la versione e i dettagli.
