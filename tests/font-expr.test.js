@@ -156,23 +156,35 @@ test('Font: ritrova l\'asse aggiunto da una versione precedente (animatore senza
   assert(AG.numProperties === 1, 'nessun animatore in piu\'');
 });
 
-test('Font: falloff nuovo sul testo, valori dentro il raggio, cambio falloff, spento', () => {
-  const { ctx, comp, L, AG, call } = setup();
-  const r = call('inflect_fontFall', JSON.stringify({ on: true, index: 0, values: { wght: 900 } }));
+test('Font: piu\' falloff sul testo, valori dentro il raggio, togli, spento', () => {
+  const { ctx, comp, L, call } = setup();
+  // Il Controllo livello vero segue il layer anche quando cambia indice; quello finto no:
+  // i due falloff si creano prima di collegarli, cosi' gli indici non si spostano piu'.
+  const r = call('inflect_fontFall', JSON.stringify({ on: true, add: 0, values: { wght: 900 } }));
   assert(r.created && r.index > 0, 'falloff creato');
+  call('inflect_fontFall', JSON.stringify({ on: true, remove: r.index }));
+  const f2 = JSON.parse(ctx.inflect_falloffCreate(1, 0)); ctx.mt_flushUndo();
+  const ids = ctx.mt_fvFalloffs(comp).map((x) => x.index);
+  r.index = ids[1]; const r2 = { index: ids[0] };
+  call('inflect_fontFall', JSON.stringify({ on: true, add: r.index, values: { wght: 900 } }));
   let st = ctx.mt_fontState(comp);
-  assert(st.fall && st.fall.index === r.index && st.fall.values.wght === 900, 'falloff letto: ' + JSON.stringify(st.fall));
-  assert(st.falloffs.length === 1, 'un falloff nella comp');
-  const an = ctx.mt_fvFindAnimator(L, 'Motion Tools · Falloff');
-  const amt = ctx.mt_fvSelectors(an).property(1).property('ADBE Text Expressible Amount');
-  assert(/mtFall\(F, wp, 0\) \* 100/.test(amt.expression) && /textIndex/.test(amt.expression), 'espressione del selettore');
-  call('inflect_fontFall', JSON.stringify({ on: true, index: r.index, values: { wght: 800, wdth: 130 } }));
+  assert(st.fall && st.fall.list.length === 1 && st.fall.list[0].index === r.index && st.fall.values.wght === 900, 'falloff letto: ' + JSON.stringify(st.fall));
+  const amt = () => ctx.mt_fvSelectors(ctx.mt_fvFindAnimator(L, 'Motion Tools \u00b7 Falloff')).property(1).property('ADBE Text Expressible Amount');
+  assert(/Math\.max\(w, mtFall\(F, wp, k\)\)/.test(amt().expression) && /textIndex/.test(amt().expression), 'espressione con piu\' falloff');
+  call('inflect_fontFall', JSON.stringify({ on: true, add: r2.index, values: { wght: 800, wdth: 130 } }));
   st = ctx.mt_fontState(comp);
+  assert(st.fall.list.length === 2 && st.falloffs.length === 2, 'due falloff: ' + JSON.stringify(st.fall.list));
   assert(st.fall.values.wght === 800 && st.fall.values.wdth === 130, 'due assi: ' + JSON.stringify(st.fall.values));
-  assert(ctx.mt_fvSelectors(ctx.mt_fvFindAnimator(L, 'Motion Tools · Falloff')).numProperties === 1, 'un solo selettore');
-  call('inflect_fontFallSelect', r.index);
-  L.selected = true; comp.layer(r.index).selected = false;
+  call('inflect_fontFall', JSON.stringify({ on: true, add: r.index }));
+  assert(ctx.mt_fontState(comp).fall.list.length === 2, 'lo stesso falloff non si collega due volte');
+  assert(ctx.mt_fvSelectors(ctx.mt_fvFindAnimator(L, 'Motion Tools \u00b7 Falloff')).numProperties === 1, 'un solo selettore');
+  call('inflect_fontFall', JSON.stringify({ on: true, remove: r.index }));
+  st = ctx.mt_fontState(comp);
+  assert(st.fall.list.length === 1 && st.fall.list[0].index === r2.index, 'tolto il primo: ' + JSON.stringify(st.fall.list));
+  call('inflect_fontFallSelect', r2.index);
+  L.selected = true; comp.layer(r2.index).selected = false;
   call('inflect_fontFall', JSON.stringify({ on: false }));
   st = ctx.mt_fontState(comp);
-  assert(st.fall === null && !ctx.mt_fvFindAnimator(L, 'Motion Tools · Falloff'), 'falloff tolto dal testo');
+  assert(st.fall === null && !ctx.mt_fvFallEffects(L).length, 'falloff tolto dal testo');
 });
+

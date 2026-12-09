@@ -84,13 +84,22 @@
         case 'inflect_state': return this.empty
           ? { ok: true, version: '2.0.0', project: 'Campagna_Q1.aep', comp: 'Hero', props: 0, pairs: 0, keys: 0, duration: 0, fps: 25, layers: 0, sig: '', tails: 0, repeat: null }
           : { ok: true, version: '2.0.0', project: 'Campagna_Q1.aep', comp: 'Hero', props: 2, pairs: 2, keys: 4, duration: 0.6, fps: 25, layers: 2, sig: 'a', tails: this.tails, repeat: this.rp ? { name: this.rp.name, index: 1, mode: this.rp.params['Distribuzione'], count: this.rp.clones, threeD: this.rp.threeD } : null,
-            font: { n: 1, layer: 'Nuova collezione', font: 'Roboto Flex', wave: this.fvWave || null, fall: this.fvFall || null, falloffs: [{ index: 3, name: 'Falloff 1' }], axes: (this.fvAxes || (this.fvAxes = [{ tag: 'wght', name: 'Weight', min: 100, max: 1000, def: 400, value: 820, anim: true, at: true }, { tag: 'wdth', name: 'Width', min: 25, max: 151, def: 100, value: 112, anim: false, at: false }, { tag: 'slnt', name: 'Slant', min: -10, max: 0, def: 0, value: 0, anim: false, at: false }])) },
+            font: { n: 1, layer: 'Nuova collezione', font: 'Roboto Flex', wave: this.fvWave || null, fall: this.fvFall || null, falloffs: [{ index: 3, name: 'Falloff 1' }].concat((this.fvFall ? this.fvFall.list : []).filter((x) => x.index !== 3)), axes: (this.fvAxes || (this.fvAxes = [{ tag: 'wght', name: 'Weight', min: 100, max: 1000, def: 400, value: 820, anim: true, at: true }, { tag: 'wdth', name: 'Width', min: 25, max: 151, def: 100, value: 112, anim: false, at: false }, { tag: 'slnt', name: 'Slant', min: -10, max: 0, def: 0, value: 0, anim: false, at: false }])) },
             expr: { n: 2, names: ['Palla sinistra', 'Palla destra'], prop: null, capture: { prop: 'Punto di ancoraggio', layer: 'Titolo', code: 'r = sourceRectAtTime();\n[r.left + r.width / 2, r.top + r.height / 2]', path: ['ADBE Transform Group', 'ADBE Anchor Point'] }, marks: [], fx: {} } };
         case 'inflect_fontSet': { const a = (this.fvAxes || []).find((x) => x.tag === args[0]); if (a) a.value = args[1]; return { ok: true, layers: 1 }; }
         case 'inflect_fontKey': return { ok: true, layers: 1 };
         case 'inflect_fontWave': { const P = parse(args[0]); this.fvWave = P.valuesOnly ? { ...this.fvWave, values: { ...((this.fvWave || {}).values || {}), ...P.values } } : { ...P, values: { ...P.values } }; return { ok: true, layers: 1 }; }
         case 'inflect_fontWaveOff': this.fvWave = null; return { ok: true, layers: 1 };
-        case 'inflect_fontFall': { const P = parse(args[0]); this.fvFall = P.on ? { index: P.index || 3, name: 'Falloff 1', values: { ...((this.fvFall && this.fvFall.values) || {}), ...P.values } } : null; return { ok: true, layers: 1, index: 3, created: P.on && !P.index ? 'Falloff 1' : '' }; }
+        case 'inflect_fontFall': {
+          const P = parse(args[0]);
+          if (!P.on) { this.fvFall = null; return { ok: true, layers: 1 }; }
+          const F = this.fvFall || (this.fvFall = { list: [], values: {} });
+          Object.assign(F.values, P.values || {});
+          let created = '';
+          if (P.add !== undefined) { const idx = P.add || 10 + F.list.length; if (!P.add) created = `Falloff ${F.list.length + 2}`; if (!F.list.some((x) => x.index === idx)) F.list.push({ index: idx, name: created || 'Falloff 1' }); }
+          if (P.remove) F.list = F.list.filter((x) => x.index !== P.remove);
+          return { ok: true, layers: 1, created };
+        }
         case 'inflect_fontFallSelect': return { ok: true, name: 'Falloff 1' };
         case 'inflect_exprApply': return { ok: true, layers: 2, skipped: 0, exprError: '' };
         case 'inflect_exprSetValue': case 'inflect_exprRemove': return { ok: true, layers: 2 };
@@ -5052,7 +5061,7 @@
     const f = FV.st;
     if (!f) return;
     const vals = { ...FV.fxVals };
-    if (FV.mode === 'fall' && f.fall) { const idx = f.fall.index; fvQueue('fx', () => call('inflect_fontFall', { on: true, index: idx, values: vals }), now); }
+    if (FV.mode === 'fall' && f.fall) fvQueue('fx', () => call('inflect_fontFall', { on: true, values: vals }), now);
     else if (FV.mode === 'wave' && f.wave) fvQueue('fx', () => call('inflect_fontWave', { values: vals, valuesOnly: true }), now);
   }
   // Il primo asse (Weight se c'e') va verso l'estremo piu' lontano: cosi' l'effetto si vede subito.
@@ -5070,7 +5079,7 @@
     if (r.ok && m === 'wave') r = await call('inflect_fontWave', { values: vals, width: 4, dur: 1, origin: 'left', loop: 'once' });
     if (r.ok && m === 'fall') {
       const list = f.falloffs || [];
-      r = await call('inflect_fontFall', { on: true, index: list.length ? list[0].index : 0, values: vals });
+      r = await call('inflect_fontFall', { on: true, add: list.length ? list[0].index : 0, values: vals });
       if (r.ok && r.created) toast(`${r.created} è al centro del testo. Spostalo o animalo nella comp.`);
     }
     if (!r.ok) toast(r.error, 'err');
@@ -5089,7 +5098,7 @@
     if (!f) { box.hidden = true; FV.modeKey = ''; return; }
     box.hidden = false;
     const W = f.wave, F = f.fall, list = f.falloffs || [];
-    const k = JSON.stringify([FV.mode, W && { ...W, values: 0 }, F && F.index, list]);
+    const k = JSON.stringify([FV.mode, W && { ...W, values: 0 }, F && F.list, list]);
     if (k === FV.modeKey) return;
     FV.modeKey = k;
     box.innerHTML = '';
@@ -5102,19 +5111,33 @@
         row('Ripeti', segc([['once', 'Una volta'], ['loop', 'Loop'], ['pingpong', 'Avanti e indietro']], W.loop, (v) => fvWaveSet('loop', v))));
     }
     if (FV.mode === 'fall' && F) {
-      const opts = list.map((x) => [String(x.index), x.name]).concat([['new', 'Nuovo falloff']]);
-      const pick = select(opts, String(F.index), (v) => fvFallPick(v), { tip: 'Anche lo stesso del Cloner' });
-      const go = h('button', { class: 'btn ghost sm', text: 'Seleziona', 'data-tip': 'Seleziona il falloff nella comp, per spostarlo o animarlo' });
-      go.addEventListener('click', async () => { const r = await call('inflect_fontFallSelect', F.index); if (!r.ok) toast(r.error, 'err'); poll(true); });
-      add(box, row('Falloff', pick, h('span', { class: 'grow' }), go));
+      // Un falloff per riga, con Seleziona e la x. Dove si sovrappongono la lettera prende il piu' forte.
+      const rows = h('div', { class: 'fvfalls' });
+      F.list.forEach((x) => {
+        const go = h('button', { class: 'btn ghost sm', text: 'Seleziona', 'data-tip': 'Seleziona il falloff nella comp, per spostarlo o animarlo' });
+        go.addEventListener('click', async () => { const r = await call('inflect_fontFallSelect', x.index); if (!r.ok) toast(r.error, 'err'); poll(true); });
+        const del = h('button', { class: 'ibtn sm', 'aria-label': `Togli ${x.name} dal testo`, 'data-tip': 'Toglie il falloff dal testo. Il falloff resta nella comp' });
+        del.innerHTML = '<svg viewBox="0 0 16 16"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7"/></svg>';
+        del.addEventListener('click', () => fvFallCall({ remove: x.index }));
+        rows.append(h('div', { class: 'fvfallrow' }, h('i', { 'aria-hidden': 'true' }), h('span', { class: 'grow', text: x.name || 'Falloff' }), go, del));
+      });
+      const addb = h('button', { class: 'btn ghost sm fvfalladd', 'data-tip': 'Collega un altro falloff: uno della comp o uno nuovo' }, '+ Aggiungi falloff');
+      addb.addEventListener('click', () => {
+        const linked = new Set(F.list.map((x) => x.index));
+        const free = list.filter((x) => !linked.has(x.index)).map((x) => ({ label: x.name, run: () => fvFallCall({ add: x.index }) }));
+        openMenu(addb, free.concat(free.length ? ['-'] : [], [{ label: 'Nuovo falloff', run: () => fvFallCall({ add: 0 }) }]));
+      });
+      if (!F.list.length) rows.append(h('p', { class: 'hint', text: 'Nessun falloff collegato. Aggiungine uno.' }));
+      add(box, rows, addb);
     }
     if (FV.mode !== 'fixed') add(box, h('p', { class: 'fvcap' }, h('i', { 'aria-hidden': 'true' }), FV.mode === 'wave' ? 'Azzurro: il valore sulla cresta' : 'Azzurro: il valore dentro il raggio'));
   }
-  async function fvFallPick(v) {
-    const r = await call('inflect_fontFall', { on: true, index: v === 'new' ? 0 : Number(v), values: FV.fxVals || {} });
+  async function fvFallCall(extra) {
+    const r = await call('inflect_fontFall', { on: true, values: FV.fxVals || {}, ...extra });
     if (!r.ok) toast(r.error, 'err'); else if (r.created) toast(`${r.created} è al centro del testo. Spostalo o animalo nella comp.`);
     FV.modeKey = ''; poll(true);
   }
+
 
   /* ========================================================= espressioni == */
   /*

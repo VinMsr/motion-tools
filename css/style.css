@@ -1430,3 +1430,10 @@ input.fvrange::-webkit-slider-runnable-track { background: linear-gradient(to ri
 .fvmode input[type="number"] { width: 40px; flex: none; }
 .fvpair .prow .unit { white-space: nowrap; }
 .fvtop input.fvval, .fvtop input.fvval2 { width: 40px; padding: 0 2px; }
+/* Il blocco della modalita': una card un gradino piu' chiara, come nel canvas */
+.fvmode { margin: 8px 12px 4px; padding: 8px; border-radius: 8px; background: var(--raised); box-shadow: inset 0 0 0 1px rgba(255,255,255,.08); }
+.fvfalls { display: flex; flex-direction: column; gap: 2px; margin-top: 4px; }
+.fvfallrow { display: flex; align-items: center; gap: 4px; height: 28px; padding: 0 0 0 8px; border-radius: 6px; background: var(--well); min-width: 0; }
+.fvfallrow > i { width: 8px; height: 8px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--accent); flex: none; margin-right: 4px; box-sizing: border-box; }
+.fvfallrow .grow { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fvfalladd { align-self: flex-start; margin-left: -4px; }

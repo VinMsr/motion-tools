@@ -79,7 +79,7 @@ Il testo bianco sull'azzurro si ferma a 2,63:1, quindi sul blu il testo è sempr
 | Animatore "Motion Tools · Assi" | C | Creato al primo valore, con `addVariableFontAxis(tag)`, senza selettori: vale su tutto il testo |
 | Fisso, Onda, Falloff | C | `#fvMode`, `fvModeRender()`, `fvSetMode()`: una modalità alla volta |
 | Onda | C | Larghezza, Durata, Parte da, Ripeti (Una volta, Loop, Avanti e indietro). `inflect_fontWave` con `values` per più assi; `valuesOnly` cambia solo i valori sulla cresta. Animatore "Motion Tools · Onda": selettore in unità Indice, forma Triangolo, due keyframe sull'Offset, `loopOut("cycle")` o `loopOut("pingpong")` |
-| Falloff | C | In `fvModeRender()`: scelta del falloff (`mt_fvFalloffs`, o nuovo con `inflect_falloffCreate`), Seleziona = `inflect_fontFallSelect`. `inflect_fontFall` crea il Controllo livello e l'animatore "Motion Tools · Falloff" con un selettore espressione che usa `MT_X.fall` |
+| Falloff | C | In `fvModeRender()`: una riga per falloff collegato (`.fvfallrow`, Seleziona = `inflect_fontFallSelect`, x = `remove`), "+ Aggiungi falloff" con quelli della comp (`mt_fvFalloffs`) o uno nuovo (`add: 0`). Un Controllo livello "Motion Tools · Falloff N" per falloff; il selettore espressione prende il più forte |
 | Secondo pomello azzurro | C | `.fvrange2` in `fvRow()`: valore sulla cresta o dentro il raggio, `FV.fxVals`, `fvFxSend()` |
 
 ## Curve salvate (dentro Curve, dalla 2.39.1 non c'è più la scheda Libreria)
