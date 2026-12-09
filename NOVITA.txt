@@ -1,3 +1,11 @@
+Motion Tools 2.40.0
+- Nuova scheda Colori, nel gruppo Progetto tra Analisi e Note. Elenca i colori di solidi, testi (riempimento e traccia), forme, effetti, stili del livello e sfondo della comp. Funziona anche sui progetti che esistono già.
+  - Cerchi nella Selezione, nella Comp aperta o in tutto il Progetto;
+  - i colori uguali diventano una riga sola, con quante volte e dove sono usati. La striscia in alto mostra quanto pesa ogni colore;
+  - apri una riga per vedere layer e proprietà, selezionare i layer che lo usano, o premere Cambia colore. Il colore nuovo si sostituisce in tutti i punti in un colpo solo, e un Cmd+Z annulla tutto;
+  - se un colore è anche in un keyframe, cambia solo quel keyframe: l'animazione resta com'è, coi suoi tempi e il suo easing;
+  - i colori decisi da un'espressione si leggono, ma l'espressione può coprire il colore nuovo: la riga lo segnala. Le sfumature delle forme per ora non ci sono.
+
 Motion Tools 2.39.5
 - Font: gli slider ora vanno da un estremo all'altro dell'asse. Il pannello non riusciva a leggere minimo, massimo e default del font, perché in questa versione di After Effects quei campi hanno nomi diversi da quelli dell'esempio di Adobe. Senza un intervallo lo slider mandava 0, After Effects lo portava al suo minimo (10) e il valore sembrava tornare indietro. Ora il pannello prova più nomi e, se non li trova, prende i limiti dalla proprietà dell'asse nell'animatore.
 
