@@ -100,6 +100,13 @@
           if (P.remove) F.list = F.list.filter((x) => x.index !== P.remove);
           return { ok: true, layers: 1, created };
         }
+        case 'inflect_colorsRead': {
+          const C0 = this.cols || (this.cols = [['#0A1C3D', 9, { text: 3, solid: 2, shape: 4 }], ['#1F5FD6', 6, { shape: 4, effect: 2 }], ['#FFFFFF', 5, { text: 5 }], ['#C9A44C', 3, { shape: 3 }, true], ['#E8E6E1', 2, { solid: 2 }], ['#111111', 1, { comp: 1 }]]);
+          const uses = [['Titolo', 'Testo, riempimento'], ['Sottotitolo', 'Testo, riempimento'], ['Sfondo', 'Solido'], ['Barra', 'Forma, Riempimento 1, Colore'], ['Logo', 'Effetto, Riempi, Colore'], ['CTA', 'Testo, riempimento'], ['Linea', 'Forma, Traccia 1, Colore'], ['Badge', 'Forma, Riempimento 1, Colore'], ['Fondo', 'Solido']];
+          return { ok: true, comp: 'Hero', total: C0.reduce((a, c) => a + c[1], 0), colors: C0.map(([hex, n, kinds, anim]) => ({ hex, n, kinds, anim: !!anim, expr: false, uses: uses.slice(0, n).map(([layer, what]) => ({ layer, comp: 'Hero', what, anim: !!anim })) })) };
+        }
+        case 'inflect_colorsReplace': { const c = (this.cols || []).find((x) => x[0] === args[1]); if (c) c[0] = String(args[2]).toUpperCase(); return { ok: true, changed: c ? c[1] : 0, skipped: 0, error: '' }; }
+        case 'inflect_colorsSelect': return { ok: true, layers: 3 };
         case 'inflect_fontFallSelect': return { ok: true, name: 'Falloff 1' };
         case 'inflect_exprApply': return { ok: true, layers: 2, skipped: 0, exprError: '' };
         case 'inflect_exprSetValue': case 'inflect_exprRemove': return { ok: true, layers: 2 };
@@ -1348,7 +1355,7 @@
 
   const isNarrow = () => innerWidth < 640;
   function showView(name) {
-    const tools = ['align', 'utility', 'repeat', 'audit', 'text', 'team', 'notes', 'font', 'expr'].includes(name);
+    const tools = ['align', 'utility', 'repeat', 'audit', 'text', 'team', 'notes', 'font', 'expr', 'colors'].includes(name);
     $('#app').classList.toggle('tools-view', tools);
     $('#app').classList.toggle('audit-view', name === 'audit');
     $$('.tab').forEach((t) => t.classList.toggle('is-on', t.dataset.view === name));
@@ -1361,6 +1368,7 @@
     if (name === 'text') { txLastSel = ''; txPoll(true); txGallery(); txKick(); }
     if (name === 'team') { renderTeam(); masterRefresh(true); }
     if (name === 'font') { FV.key = ''; FV.modeKey = ''; fvRender(); poll(true); }
+    if (name === 'colors') { CO.key = ''; coRender(); if (S.ae) coState(S.ae); }
     if (name === 'expr') { EX.key = ''; exHead(); exCaptureRender(); exListRender(); poll(true); }
     if (name === 'notes') { renderNoteNew(); NT.key = ''; notesRead(true); SY.key = ''; syncRead(true); if (S.ae && S.ae.comp && (!AN || anComp !== S.ae.comp)) analyze(); else requestAnimationFrame(() => drawNoteRhythm()); }
     if (name === 'align') { gRead(true); groupsKey = ''; groupsRead(true); }
@@ -1610,6 +1618,7 @@
     if (cv === 'repeat' && !$('#repCreate').hidden) { try { $('#repNewSub').textContent = selLabel(); drawNewPreview(); } catch (e) {} }
     if (cv === 'font') fvState(st.font);
     if (cv === 'expr') exState(st.expr);
+    if (cv === 'colors') coState(st);
     const hasKeys = st.props > 0;
     if (hasKeys) app.classList.remove('edit-anyway');
     app.classList.toggle('no-keys', !hasKeys);
@@ -1618,7 +1627,7 @@
 
     const el = $('#selinfo');
     const view = currentView();
-    const tools = ['align', 'utility', 'repeat', 'audit', 'text', 'team', 'notes', 'font', 'expr'].includes(view);
+    const tools = ['align', 'utility', 'repeat', 'audit', 'text', 'team', 'notes', 'font', 'expr', 'colors'].includes(view);
     app.classList.toggle('no-comp', !st.comp);
     if (view === 'notes') {
       el.textContent = st.comp ? `Note · ${st.comp}` : 'Apri una composizione';
@@ -4925,6 +4934,7 @@
       case 'tm-palette': e.preventDefault(); paletteSheet(null); break;
       case 'tm-master-add': e.preventDefault(); masterSheet(null); break;
       case 'tm-lib': e.preventDefault(); openLibTab('brand'); break;
+      case 'co-refresh': CO.key = ''; coRead(); break;
       case 'tm-folder': call('inflect_teamChoose').then((r) => { if (r.ok && !r.cancelled) { loadTeam(); toast(`Libreria di team in ${r.folderName}.`); } else if (!r.ok) toast(r.error, 'err'); }); break;
       default: break;
     }
@@ -5517,6 +5527,92 @@
   $('#exNewBtn').addEventListener('click', exNew);
   $('#exSearch').addEventListener('input', (e) => { EX.q = e.target.value.trim(); exListRender(); });
   window.MT_EX = { exTokens, exRender, exLiteral, EX_BUILTIN };
+
+
+  /* ============================================================== colori == */
+  // I colori dell'ambito scelto, uguali uniti. Cambiare un colore lo sostituisce ovunque, keyframe compresi.
+
+  const CO = { scope: 'comp', data: null, open: null, all: false, key: '', busy: false };
+  try { CO.scope = localStorage.getItem('mt.coScope') || 'comp'; } catch (e) {}
+  const CO_KIND = { text: 'testi', solid: 'solidi', shape: 'forme', effect: 'effetti', style: 'stili del livello', comp: 'sfondo della comp', other: 'altro' };
+  async function coRead() {
+    if (CO.busy) return;
+    CO.busy = true;
+    const r = await call('inflect_colorsRead', CO.scope);
+    CO.busy = false;
+    if (!r.ok) { toast(r.error, 'err'); return; }
+    CO.data = r;
+    coRender();
+  }
+  function coRender() {
+    $$('#coScope button').forEach((b) => { const on = b.dataset.scope === CO.scope; b.classList.toggle('is-on', on); b.setAttribute('aria-checked', on); });
+    const d = CO.data, list = $('#coList'), strip = $('#coStrip');
+    const st = S.ae || {};
+    const where = CO.scope === 'project' ? (st.project || 'Progetto') : CO.scope === 'sel' ? 'Selezione' : (st.comp || 'Colori');
+    $('#coTitle').textContent = where;
+    list.innerHTML = ''; strip.innerHTML = '';
+    if (!d) { $('#coSub').textContent = 'Lettura dei colori…'; return; }
+    const n = d.colors.length;
+    $('#coSub').textContent = !st.comp && CO.scope !== 'project' ? 'Apri una composizione'
+      : CO.scope === 'sel' && !st.layers ? 'Seleziona dei layer, o scegli Comp'
+      : n ? `${d.total} ${d.total === 1 ? 'uso' : 'usi'} in ${n} ${n === 1 ? 'colore' : 'colori'}` : 'Nessun colore trovato';
+    strip.hidden = !n;
+    d.colors.forEach((c) => {
+      const seg = h('button', { 'aria-label': `${c.hex}, ${c.n} usi`, 'data-tip': `${c.hex}, ${c.n} ${c.n === 1 ? 'uso' : 'usi'}` });
+      seg.style.flex = String(c.n); seg.style.background = c.hex;
+      seg.addEventListener('click', () => { CO.open = c.hex; CO.all = false; coRender(); const el = $(`.corow[data-hex="${c.hex}"]`); if (el) el.scrollIntoView({ block: 'nearest' }); });
+      strip.append(seg);
+    });
+    d.colors.forEach((c) => list.append(coRow(c)));
+    if (!n && (st.comp || CO.scope === 'project')) list.append(h('p', { class: 'hint', text: 'Qui compaiono i colori di solidi, testi, forme ed effetti.' }));
+  }
+  function coRow(c) {
+    const open = CO.open === c.hex;
+    const kinds = Object.keys(c.kinds).sort((a, b) => c.kinds[b] - c.kinds[a]).map((k) => CO_KIND[k] || k).join(', ');
+    const wrap = h('div', { class: 'corow' + (open ? ' is-open' : ''), 'data-hex': c.hex });
+    const sw = h('span', { class: 'cosw', 'aria-hidden': 'true' }); sw.style.background = c.hex;
+    const head = h('button', { class: 'cohead', 'aria-expanded': open ? 'true' : 'false' }, sw,
+      h('span', { class: 'cotxt' }, h('span', { class: 'cohex', text: c.hex }), h('span', { class: 'cometa', text: kinds + (c.anim ? ', anche in keyframe' : '') })),
+      h('span', { class: 'con', text: String(c.n) }));
+    head.addEventListener('click', () => { CO.open = open ? null : c.hex; CO.all = false; coRender(); });
+    wrap.append(head);
+    if (!open) return wrap;
+    const body = h('div', { class: 'cobody' });
+    const shown = CO.all ? c.uses : c.uses.slice(0, 5);
+    shown.forEach((u) => body.append(h('div', { class: 'couse' },
+      h('span', { class: 'coul', text: CO.scope === 'project' && u.comp ? `${u.comp}, ${u.layer}` : u.layer }),
+      h('span', { class: 'couw', text: u.what + (u.anim ? ', keyframe' : '') }))));
+    const more = c.n - shown.length;
+    if (more > 0 && !CO.all) { const b = h('button', { class: 'btn ghost sm comore', text: `Altri ${more}` }); b.addEventListener('click', () => { CO.all = true; coRender(); }); body.append(b); }
+    if (c.expr) body.append(h('p', { class: 'hint', text: 'Alcuni punti hanno un’espressione: cambia il valore di base, ma l’espressione può coprirlo.' }));
+    const sel = h('button', { class: 'btn ghost sm', text: 'Seleziona i layer', 'data-tip': 'Seleziona nella comp aperta i layer che usano questo colore' });
+    sel.addEventListener('click', async () => { const r = await call('inflect_colorsSelect', CO.scope, c.hex); if (!r.ok) toast(r.error, 'err'); else toast(r.layers ? `${r.layers} ${r.layers === 1 ? 'layer selezionato' : 'layer selezionati'}.` : 'Nella comp aperta nessun layer usa questo colore.'); poll(true); });
+    const go = h('button', { class: 'btn primary sm', text: 'Cambia colore', 'data-tip': `Sostituisce ${c.hex} in tutti i ${c.n} punti` });
+    go.addEventListener('click', () => colorPopover(go, (hx) => coReplace(c, hx), c.hex));
+    body.append(h('div', { class: 'coacts' }, sel, h('span', { class: 'grow' }), go));
+    wrap.append(body);
+    return wrap;
+  }
+  async function coReplace(c, hx) {
+    if (hx.toUpperCase() === c.hex) return;
+    const r = await call('inflect_colorsReplace', CO.scope, c.hex, hx);
+    if (!r.ok) return toast(r.error, 'err');
+    if (r.error) toast(`Cambiato in ${r.changed} punti, ${r.skipped} no. ${r.error}`, 'err');
+    else toast(`${c.hex} è diventato ${hx.toUpperCase()} in ${r.changed} ${r.changed === 1 ? 'punto' : 'punti'}. Cmd+Z per tornare indietro.`);
+    CO.open = hx.toUpperCase(); CO.key = '';
+    coRead();
+  }
+  $$('#coScope button').forEach((b) => b.addEventListener('click', () => {
+    CO.scope = b.dataset.scope; CO.open = null; CO.data = null;
+    try { localStorage.setItem('mt.coScope', CO.scope); } catch (e) {}
+    coRender(); coRead();
+  }));
+  // Si rilegge quando cambiano comp o selezione (solo con Selezione), non a ogni giro: con tanti layer pesa.
+  function coState(st) {
+    const k = CO.scope + '|' + st.comp + '|' + (CO.scope === 'sel' ? st.layers + JSON.stringify(st.selNames || []) : '');
+    if (k !== CO.key) { CO.key = k; coRead(); }
+  }
+  window.addEventListener('focus', () => { if (currentView() === 'colors') { CO.key = ''; } });
 
   renderCopy(); renderOffset(); renderStagger(); renderListsUI();
   loadTeam(); txLoadUser(); exLoadUser();

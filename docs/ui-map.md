@@ -181,6 +181,17 @@ Il testo bianco sull'azzurro si ferma a 2,63:1, quindi sul blu il testo è sempr
 | Riquadro dei passaggi lineari, Selezionali | C | `#anTodo`, `select-linear` |
 | Momenti, layer, easing | C | `renderAnalysis()` |
 
+## Colori
+
+| Elemento | Stato | Collegamento |
+|---|---|---|
+| Titolo e conteggio | C | `#coTitle`, `#coSub` |
+| Selezione, Comp, Progetto | C | `#coScope`, `CO.scope` ricordato in `mt.coScope` |
+| Striscia dei colori | C | `#coStrip`: un blocco per colore, largo quanto è usato. Clic = apre la riga |
+| Righe | C | `coRow()`: campione, esadecimale, tipi, "anche in keyframe", conteggio. Dati da `inflect_colorsRead` (colori uguali a 8 bit uniti) |
+| Riga aperta | C | Punti (layer e proprietà), "Altri N", Seleziona i layer = `inflect_colorsSelect`, Cambia colore = `colorPopover()` e `inflect_colorsReplace` (keyframe compresi, un solo Cmd+Z) |
+| Rilettura | C | `co-refresh`, e da sola quando cambiano comp o selezione (`coState`) |
+
 ## Team
 
 | Elemento | Stato | Collegamento |

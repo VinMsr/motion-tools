@@ -27,6 +27,7 @@
       <button class="tab" role="tab" data-view="utility" data-group="disponi" data-tip="Righello e misure tra i layer"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 10.5 10.5 2.5l3 3-8 8z"/><path d="M5 8l1.2 1.2M7 6l1.2 1.2M9 4l1.2 1.2"/></svg><span>Utility</span></button>
       <button class="tab" role="tab" data-view="repeat" data-group="disponi" data-tip="Ripeti un layer in linea, griglia o cerchio, con falloff e stagger"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="2.5" y="2.5" width="4" height="4" rx=".8"/><rect x="9.5" y="2.5" width="4" height="4" rx=".8"/><rect x="2.5" y="9.5" width="4" height="4" rx=".8"/><rect x="9.5" y="9.5" width="4" height="4" rx=".8"/></svg><span>Cloner</span></button>
       <button class="tab" role="tab" data-view="audit" data-group="progetto" data-tip="Analisi della timeline: dove si concentrano keyframe e movimento"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 13.5h11"/><path d="M4.5 11V8M8 11V4M11.5 11V6.5"/></svg><span>Analisi</span></button>
+      <button class="tab" role="tab" data-view="colors" data-group="progetto" data-tip="I colori di solidi, testi, forme ed effetti: uguali uniti, si cambiano tutti insieme"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="5.5" cy="6" r="3"/><circle cx="10.5" cy="6" r="3"/><circle cx="8" cy="10.5" r="3"/></svg><span>Colori</span></button>
       <button class="tab" role="tab" data-view="notes" data-group="progetto" data-tip="Note sulla timeline, con la firma di chi le scrive"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 2.5h9v8l-3 3h-6z"/><path d="M9.5 13.5v-3h3M6 6h4M6 8.5h2.5"/></svg><span>Note</span></button>
       <button class="tab" role="tab" data-view="team" data-group="progetto" data-tip="Libreria condivisa con il team: palette, animazioni di testo, curve e liste"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="6" cy="5.5" r="2.2"/><path d="M2 13.5c.4-2.4 2-3.6 4-3.6s3.6 1.2 4 3.6"/><circle cx="11.5" cy="6" r="1.7"/><path d="M11 9.6c1.6 0 2.7 1 3 3"/></svg><span>Team</span></button>
     </nav>
@@ -423,6 +424,21 @@
           <input type="search" class="exsearch" id="exSearch" placeholder="Cerca" aria-label="Cerca tra le espressioni">
           <div class="exlist" id="exList"></div>
         </div>
+      </section>
+
+      <!-- ============================================================ COLORI -->
+      <section class="view view-colors" data-view="colors">
+        <div class="vhead">
+          <div class="vhead-txt"><strong class="vtitle" id="coTitle">Colori</strong><span class="vsub" id="coSub">Apri una composizione</span></div>
+          <button class="ibtn" data-act="co-refresh" aria-label="Rileggi i colori" data-tip="Rileggi i colori"><svg viewBox="0 0 16 16"><path d="M13 8a5 5 0 1 1-1.5-3.5"/><path d="M13 2.5v3h-3"/></svg></button>
+        </div>
+        <div class="seg coscope" id="coScope" role="radiogroup" aria-label="Dove cercare i colori">
+          <button data-scope="sel" role="radio" data-tip="Solo i layer selezionati">Selezione</button>
+          <button data-scope="comp" role="radio" data-tip="Tutti i layer della comp aperta, e il suo sfondo">Comp</button>
+          <button data-scope="project" role="radio" data-tip="Tutte le comp e tutti i solidi del progetto">Progetto</button>
+        </div>
+        <div class="costrip" id="coStrip" role="img" aria-label="Colori in proporzione a quanto sono usati"></div>
+        <div class="secs" id="coWrap"><div class="colist" id="coList"></div></div>
       </section>
 
       <!-- ============================================================== TEAM -->
