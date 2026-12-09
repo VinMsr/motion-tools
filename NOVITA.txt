@@ -1,3 +1,6 @@
+Motion Tools 2.39.5
+- Font: gli slider ora vanno da un estremo all'altro dell'asse. Il pannello non riusciva a leggere minimo, massimo e default del font, perché in questa versione di After Effects quei campi hanno nomi diversi da quelli dell'esempio di Adobe. Senza un intervallo lo slider mandava 0, After Effects lo portava al suo minimo (10) e il valore sembrava tornare indietro. Ora il pannello prova più nomi e, se non li trova, prende i limiti dalla proprietà dell'asse nell'animatore.
+
 Motion Tools 2.39.4
 - Font: dopo ogni valore il pannello lo rilegge da After Effects. Se After Effects ne tiene un altro (per esempio lo slider torna a 100), nella barra di stato compare un messaggio con il valore scritto, quello riletto, i limiti dell'asse e gli animatori del layer. Mandatelo a Vin: serve a capire perché il valore non viene preso.
 
