@@ -83,7 +83,15 @@
       switch (fn) {
         case 'inflect_state': return this.empty
           ? { ok: true, version: '2.0.0', project: 'Campagna_Q1.aep', comp: 'Hero', props: 0, pairs: 0, keys: 0, duration: 0, fps: 25, layers: 0, sig: '', tails: 0, repeat: null }
-          : { ok: true, version: '2.0.0', project: 'Campagna_Q1.aep', comp: 'Hero', props: 2, pairs: 2, keys: 4, duration: 0.6, fps: 25, layers: 2, sig: 'a', tails: this.tails, repeat: this.rp ? { name: this.rp.name, index: 1, mode: this.rp.params['Distribuzione'], count: this.rp.clones, threeD: this.rp.threeD } : null };
+          : { ok: true, version: '2.0.0', project: 'Campagna_Q1.aep', comp: 'Hero', props: 2, pairs: 2, keys: 4, duration: 0.6, fps: 25, layers: 2, sig: 'a', tails: this.tails, repeat: this.rp ? { name: this.rp.name, index: 1, mode: this.rp.params['Distribuzione'], count: this.rp.clones, threeD: this.rp.threeD } : null,
+            font: { n: 1, layer: 'Nuova collezione', font: 'Roboto Flex', wave: this.fvWave || null, axes: (this.fvAxes || (this.fvAxes = [{ tag: 'wght', name: 'Weight', min: 100, max: 1000, def: 400, value: 820, anim: true, at: true }, { tag: 'wdth', name: 'Width', min: 25, max: 151, def: 100, value: 112, anim: false, at: false }, { tag: 'slnt', name: 'Slant', min: -10, max: 0, def: 0, value: 0, anim: false, at: false }])) },
+            expr: { n: 2, names: ['Palla sinistra', 'Palla destra'], prop: null, capture: { prop: 'Punto di ancoraggio', layer: 'Titolo', code: 'r = sourceRectAtTime();\n[r.left + r.width / 2, r.top + r.height / 2]', path: ['ADBE Transform Group', 'ADBE Anchor Point'] }, marks: [], fx: {} } };
+        case 'inflect_fontSet': { const a = (this.fvAxes || []).find((x) => x.tag === args[0]); if (a) a.value = args[1]; return { ok: true, layers: 1 }; }
+        case 'inflect_fontKey': return { ok: true, layers: 1 };
+        case 'inflect_fontWave': this.fvWave = parse(args[0]); return { ok: true, layers: 1 };
+        case 'inflect_fontWaveOff': this.fvWave = null; return { ok: true, layers: 1 };
+        case 'inflect_exprApply': return { ok: true, layers: 2, skipped: 0, exprError: '' };
+        case 'inflect_exprSetValue': case 'inflect_exprRemove': return { ok: true, layers: 2 };
         case 'inflect_tailUpdate': this.tails = args[2] ? 0 : this.tails; return { ok: true, added: this.tails, removed: 2, tails: this.tails, notes: [] };
         case 'inflect_anchor': case 'inflect_align': case 'inflect_distribute': return { ok: true, layers: 2, notes: [] };
         case 'inflect_measure': return { ok: true, count: 2, comp: { w: 1920, h: 1080 }, a: { name: 'Logo', l: 300, r: 700, t: 300, b: 620 }, b: { name: 'Titolo', l: 860, r: 1500, t: 420, b: 560 }, gapX: 160, gapY: -140, dx: 680, dy: 30, dist: 680.66 };
@@ -1327,7 +1335,7 @@
 
   const isNarrow = () => innerWidth < 640;
   function showView(name) {
-    const tools = ['align', 'utility', 'repeat', 'audit', 'text', 'team', 'notes'].includes(name);
+    const tools = ['align', 'utility', 'repeat', 'audit', 'text', 'team', 'notes', 'font', 'expr'].includes(name);
     $('#app').classList.toggle('tools-view', tools);
     $('#app').classList.toggle('audit-view', name === 'audit');
     $('#app').classList.toggle('lib-view', name === 'library');
@@ -1340,6 +1348,8 @@
     if (name === 'repeat') { repShown = null; if (S.ae) renderRepeatState(S.ae.repeat); poll(true); }
     if (name === 'text') { txLastSel = ''; txPoll(true); txGallery(); txKick(); }
     if (name === 'team') { renderTeam(); masterRefresh(true); }
+    if (name === 'font') { FV.key = ''; FV.waveKey = ''; fvRender(); poll(true); }
+    if (name === 'expr') { EX.key = ''; exHead(); exCaptureRender(); exListRender(); poll(true); }
     if (name === 'notes') { renderNoteNew(); NT.key = ''; notesRead(true); SY.key = ''; syncRead(true); if (S.ae && S.ae.comp && (!AN || anComp !== S.ae.comp)) analyze(); else requestAnimationFrame(() => drawNoteRhythm()); }
     if (name === 'align') { gRead(true); groupsKey = ''; groupsRead(true); }
     if (name === 'audit') { if (S.ae && S.ae.comp && (!AN || anComp !== S.ae.comp)) analyze(); else requestAnimationFrame(() => drawChart()); }
@@ -1584,6 +1594,8 @@
       }
     }
     if (cv === 'repeat' && !$('#repCreate').hidden) { try { $('#repNewSub').textContent = selLabel(); drawNewPreview(); } catch (e) {} }
+    if (cv === 'font') fvState(st.font);
+    if (cv === 'expr') exState(st.expr);
     const hasKeys = st.props > 0;
     if (hasKeys) app.classList.remove('edit-anyway');
     app.classList.toggle('no-keys', !hasKeys);
@@ -1592,7 +1604,7 @@
 
     const el = $('#selinfo');
     const view = currentView();
-    const tools = ['align', 'utility', 'repeat', 'audit', 'text', 'team', 'notes'].includes(view);
+    const tools = ['align', 'utility', 'repeat', 'audit', 'text', 'team', 'notes', 'font', 'expr'].includes(view);
     app.classList.toggle('no-comp', !st.comp);
     if (view === 'notes') {
       el.textContent = st.comp ? `Note · ${st.comp}` : 'Apri una composizione';
@@ -3036,7 +3048,7 @@
   const teamNorm = (T) => {
     T = T && typeof T === 'object' ? T : {};
     T.format = 'motion-tools-team'; T.version = 1; T.name = T.name || 'Team';
-    ['curves', 'text', 'palettes', 'lists', 'masters'].forEach((k) => { if (!Array.isArray(T[k])) T[k] = []; });
+    ['curves', 'text', 'palettes', 'lists', 'masters', 'expressions'].forEach((k) => { if (!Array.isArray(T[k])) T[k] = []; });
     const L = C.validateLibrary({ curves: T.curves });
     T.curves = L ? L.curves : [];
     return T;
@@ -3059,6 +3071,7 @@
     S.shared = { folder: r.folder, folderName: r.folderName, isDefault: r.isDefault };
     teamToBrand();
     renderLibrary(); renderTeam(); txGallery();
+    if (currentView() === 'expr') { EX.key = ''; exListRender(); }
     if (currentView() === 'team') masterRefresh(true);
   }
   async function mutateTeam(fn) {
@@ -3073,6 +3086,7 @@
     TEAM = fresh; teamModified = s.modified;
     teamToBrand();
     renderLibrary(); renderTeam(); txGallery();
+    if (currentView() === 'expr') { EX.key = ''; exListRender(); }
     return true;
   }
   // Modifiche dei colleghi alla libreria: Node guarda la data del file, After Effects non viene toccato.
@@ -4907,8 +4921,504 @@
   document.addEventListener('dragover', (e) => { if (!e.defaultPrevented) e.preventDefault(); });
   document.addEventListener('drop', (e) => { if (!e.defaultPrevented) e.preventDefault(); });
   document.addEventListener('keydown', (e) => { if ((e.ctrlKey || e.metaKey) && ['=', '+', '-', '0'].includes(e.key)) e.preventDefault(); });
+
+  /* ====================================================== font variabili == */
+  // Uno slider per asse, letto dal font del layer. Il rombo crea, aggiunge o toglie il keyframe al tempo corrente.
+
+  const FV = { st: null, key: '', drag: false, timer: null, sent: 0, waveKey: '', wavePrev: null };
+  const DIAMOND = '<svg viewBox="0 0 10 10" aria-hidden="true"><path d="M5 1.2 8.8 5 5 8.8 1.2 5z"/></svg>';
+  const SWAP = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 2.5 2.5 5 5 7.5M2.5 5h10M11 8.5l2.5 2.5-2.5 2.5M13.5 11h-10"/></svg>';
+  const fvNum = (v) => String(Math.round(v * 100) / 100);
+  const fvStep = (a) => (Number.isInteger(a.min) && Number.isInteger(a.max) && a.max - a.min >= 20 ? 1 : 0.1);
+  function fvTickStep(span) {
+    const raw = span / 10, p = Math.pow(10, Math.floor(Math.log10(raw)));
+    return [1, 2, 2.5, 5, 10].map((m) => m * p).find((s) => s >= raw) || raw;
+  }
+  function fvState(f) {
+    FV.st = f || null;
+    if (FV.drag) return;
+    fvRender();
+  }
+  function fvSend(tag, v, now) {
+    clearTimeout(FV.timer);
+    const go = async () => { FV.sent = Date.now(); const r = await call('inflect_fontSet', tag, v); if (!r.ok) toast(r.error, 'err'); };
+    if (now) return go().then(() => poll(true));
+    const wait = 60 - (Date.now() - FV.sent);
+    if (wait <= 0) go(); else FV.timer = setTimeout(go, wait);
+  }
+  function fvRow(a) {
+    const pct = (v) => ((v - a.min) / (a.max - a.min || 1)) * 100;
+    const key = h('button', { class: 'fvkey' + (a.anim ? ' anim' : '') + (a.at ? ' at' : ''), 'aria-pressed': a.anim ? 'true' : 'false',
+      'aria-label': a.at ? `Togli il keyframe di ${a.name}` : `Aggiungi un keyframe a ${a.name}`,
+      'data-tip': a.at ? 'Togli il keyframe a questo tempo' : a.anim ? 'Aggiungi un keyframe a questo tempo' : 'Anima questo asse: crea il primo keyframe' });
+    key.innerHTML = DIAMOND;
+    key.addEventListener('click', async () => { const r = await call('inflect_fontKey', a.tag); if (!r.ok) toast(r.error, 'err'); poll(true); });
+    const val = h('input', { type: 'number', class: 'fvval', min: a.min, max: a.max, step: fvStep(a), 'aria-label': `${a.name}, valore` });
+    val.value = fvNum(a.value);
+    const reset = h('button', { class: 'ibtn fvreset', 'aria-label': `Torna al default, ${fvNum(a.def)}`, 'data-tip': `Torna al default, ${fvNum(a.def)}` });
+    reset.innerHTML = SWAP;
+    const range = h('input', { type: 'range', class: 'fvrange', min: a.min, max: a.max, step: fvStep(a), 'aria-label': a.name });
+    range.value = a.value;
+    const paint = (v) => { range.style.setProperty('--p', pct(v) + '%'); };
+    paint(a.value);
+    range.addEventListener('pointerdown', () => { FV.drag = true; });
+    range.addEventListener('input', () => { const v = parseFloat(range.value); val.value = fvNum(v); paint(v); fvSend(a.tag, v, false); });
+    range.addEventListener('change', () => { FV.drag = false; fvSend(a.tag, parseFloat(range.value), true); });
+    val.addEventListener('input', () => { if (!scrubbing) return; const v = C.clamp(parseFloat(val.value) || 0, a.min, a.max); range.value = v; paint(v); FV.drag = true; fvSend(a.tag, v, false); });
+    val.addEventListener('change', () => { FV.drag = false; const v = C.clamp(parseFloat(val.value) || 0, a.min, a.max); val.value = fvNum(v); range.value = v; paint(v); fvSend(a.tag, v, true); });
+    reset.addEventListener('click', () => { range.value = a.def; val.value = fvNum(a.def); paint(a.def); fvSend(a.tag, a.def, true); });
+    const step = fvTickStep(a.max - a.min), ticks = h('div', { class: 'fvticks', 'aria-hidden': 'true' });
+    for (let v = Math.ceil(a.min / step) * step; v <= a.max + 1e-9; v += step) ticks.append(h('i', { style: `left:${pct(v)}%` }));
+    ticks.append(h('i', { class: 'def', style: `left:${pct(a.def)}%` }));
+    return h('div', { class: 'fvrow' },
+      h('div', { class: 'fvtop' }, key, h('span', { class: 'fvtag', text: a.tag }), h('span', { class: 'fvname', text: a.name }), val, reset),
+      range, ticks,
+      h('div', { class: 'fvmm', 'aria-hidden': 'true' }, h('span', { text: fvNum(a.min) }), h('span', { text: fvNum(a.max) })));
+  }
+  function fvRender() {
+    const f = FV.st, box = $('#fvAxes'), empty = $('#fvEmpty');
+    if (!box) return;
+    const axes = f && f.axes && f.axes.length ? f.axes : null;
+    $('#fvTitle').textContent = f && f.n ? (f.n === 1 ? f.layer : `${f.n} layer di testo`) : 'Font variabili';
+    $('#fvSub').textContent = !S.ae || !S.ae.comp ? 'Apri una composizione' : !f || !f.n ? 'Seleziona un layer di testo' : f.n > 1 ? `${f.font}, assi del primo layer` : f.font;
+    let msg = '';
+    if (f && f.n && f.unsupported) msg = 'Questa versione di After Effects non legge gli assi dei font. Aggiorna After Effects per usarla.';
+    else if (f && f.n && !axes) msg = `${f.font || 'Il font del layer'} non è un font variabile. Scegline uno nel pannello Carattere e qui compaiono i suoi assi.`;
+    empty.textContent = msg; empty.hidden = !msg;
+    $('#fvWaveSec').hidden = !axes;
+    const k = JSON.stringify(axes) + '|' + (f && f.layer);
+    if (k !== FV.key) { FV.key = k; box.innerHTML = ''; if (axes) axes.forEach((a) => box.append(fvRow(a))); }
+    fvWaveRender();
+  }
+
+  /* --- onda lettera per lettera --- */
+  function fvWaveDefaults() {
+    // Parte dal valore che hai gia' messo e va verso l'estremo piu' lontano.
+    const ax = FV.st.axes, a = ax.find((x) => x.tag === 'wght') || ax[0];
+    const far = a.value - a.min < a.max - a.value ? a.max : a.min;
+    return { tag: a.tag, from: a.value, to: far, width: 4, dur: 1, origin: 'left', loop: false };
+  }
+  async function fvWaveSet(P) {
+    const r = await call('inflect_fontWave', P);
+    if (!r.ok) toast(r.error, 'err');
+    poll(true);
+  }
+  function fvWaveRender() {
+    const f = FV.st, sw = $('#fvWaveSw'), body = $('#fvWave');
+    if (!sw || !f || !f.axes || !f.axes.length) { FV.waveKey = ''; return; }
+    const W = f.wave, on = !!W;
+    sw.classList.toggle('is-on', on); sw.setAttribute('aria-checked', on);
+    const k = JSON.stringify(W) + JSON.stringify(f.axes.map((a) => a.tag));
+    if (k === FV.waveKey) return;
+    FV.waveKey = k;
+    body.innerHTML = '';
+    if (!on) { add(body, h('p', { class: 'hint', text: 'Un asse che passa da una lettera all’altra. Accendila e scegli quale.' })); fvPreview(null); return; }
+    const P = { ...W };
+    const set = (k2, v) => { P[k2] = v; fvWaveSet(P); };
+    const ax = f.axes.find((a) => a.tag === P.tag) || f.axes[0];
+    const prev = h('div', { class: 'vwell fvwell', role: 'img', 'aria-label': 'Anteprima dell’onda sulle lettere' });
+    add(body,
+      prev,
+      h('p', { class: 'hint', text: 'L’asse scelto si muove da solo, gli altri restano come li hai messi.' }),
+      row('Asse', select(f.axes.map((a) => [a.tag, `${a.tag} ${a.name}`]), P.tag, (v) => { const a = f.axes.find((x) => x.tag === v); set('tag', v); P.from = a.min; P.to = a.max; })),
+      row('Valori', hot(P.from, (v) => set('from', v), { min: ax.min, max: ax.max, step: fvStep(ax) }), h('span', { class: 'faint', text: 'a' }), hot(P.to, (v) => set('to', v), { min: ax.min, max: ax.max, step: fvStep(ax) })),
+      row('Larghezza', hot(P.width, (v) => set('width', Math.max(1, Math.round(v))), { min: 1, max: 40 }), unit('lettere')),
+      row('Durata', hot(P.dur, (v) => set('dur', Math.max(0.04, v)), { min: 0.04, step: 0.1 }), unit('s')),
+      row('Parte da', segc([['left', 'Sinistra'], ['center', 'Centro'], ['right', 'Destra']], P.origin, (v) => set('origin', v))),
+      row('Ripeti', segc([['once', 'Una volta'], ['loop', 'In loop', 'Con loopOut sull’Offset del selettore']], P.loop ? 'loop' : 'once', (v) => set('loop', v === 'loop'))));
+    fvPreview(prev, P, ax);
+  }
+  // Anteprima nel pannello: il testo del layer col font vero, se e' installato sul Mac, e l'onda che passa.
+  function fvPreview(box, P, ax) {
+    if (FV.wavePrev) { cancelAnimationFrame(FV.wavePrev); FV.wavePrev = null; }
+    if (!box) return;
+    const word = (FV.st && FV.st.layer) || 'Testo';
+    const fam = (FV.st && FV.st.font) || '';
+    const line = h('div', { class: 'fvword' });
+    if (fam) line.style.fontFamily = `"${fam}", var(--font)`;
+    const chars = [...word.slice(0, 24)].map((c) => h('span', { text: c === ' ' ? ' ' : c }));
+    add(line, chars); add(box, line);
+    const letters = chars.filter((s) => s.textContent.trim());
+    const N = letters.length, wdt = Math.max(1, P.width);
+    const reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const t0 = performance.now();
+    const frame = (now) => {
+      if (!box.isConnected) return;
+      const dur = Math.max(0.04, P.dur) * 1000, cyc = (dur + 700);
+      let k = reduce ? 0.5 : ((now - t0) % cyc) / dur; if (k > 1) k = 1.2;
+      letters.forEach((s, i) => {
+        let pos;
+        if (P.origin === 'center') { const c = (N - 1) / 2, d = Math.abs(i - c); pos = d - k * (c + wdt); }
+        else { const idx = P.origin === 'right' ? N - 1 - i : i; pos = idx - (-wdt + k * (N + wdt)); }
+        const amt = Math.max(0, 1 - Math.abs(pos + wdt / 2) / (wdt / 2));
+        const v = P.from + (P.to - P.from) * amt;
+        s.style.fontVariationSettings = `'${P.tag}' ${v}`;
+      });
+      if (!reduce) FV.wavePrev = requestAnimationFrame(frame);
+    };
+    FV.wavePrev = requestAnimationFrame(frame);
+  }
+  (function fvWaveSwitch() {
+    const sw = $('#fvWaveSw');
+    if (!sw) return;
+    const toggle = async (e) => {
+      e.preventDefault(); e.stopPropagation();
+      const f = FV.st;
+      if (!f || !f.axes || !f.axes.length) return;
+      if (f.wave) { const r = await call('inflect_fontWaveOff'); if (!r.ok) toast(r.error, 'err'); }
+      else { $('#fvWaveSec').open = true; await fvWaveSet(fvWaveDefaults()); return; }
+      poll(true);
+    };
+    sw.addEventListener('click', toggle);
+    sw.addEventListener('keydown', (e) => { if (e.key === ' ' || e.key === 'Enter') toggle(e); });
+  })();
+
+  /* ========================================================= espressioni == */
+  /*
+   * Libreria di espressioni. Un'espressione ha un codice con dei segnaposto {{chiave}} e dei campi:
+   * i numeri diventano Controlli cursore sul layer (si animano e funzionano anche senza il plugin),
+   * le scelte e i testi si scrivono nel codice. La prima riga, "// Motion Tools: {...}", serve a
+   * riconoscerla sui layer.
+   */
+  const EX_LOOP = [['cycle', 'Ciclo'], ['pingpong', 'Avanti e indietro'], ['offset', 'Somma i valori'], ['continue', 'Continua']];
+  const EX_BUILTIN = [
+    { id: 'mt-scossone', name: 'Scossone che si smorza', target: { label: 'Rotazione', path: ['ADBE Transform Group', 'ADBE Rotate Z'] },
+      code: 'var amp = {{amp}};\nvar freq = {{freq}};\nvar decay = {{decay}};\nvar t = time - inPoint;\nvalue + amp * Math.sin(freq * t * 2 * Math.PI) / Math.exp(decay * t);',
+      fields: [{ key: 'amp', name: 'Ampiezza', kind: 'number', value: 12 }, { key: 'freq', name: 'Frequenza', kind: 'number', value: 3 }, { key: 'decay', name: 'Smorzamento', kind: 'number', value: 4 }] },
+    { id: 'mt-rimbalzo', name: 'Rimbalzo dopo i keyframe', target: null, desc: 'Sulla proprietà selezionata',
+      code: 'var amp = {{amp}} / 100;\nvar freq = {{freq}};\nvar decay = {{decay}};\nvar n = 0;\nif (numKeys > 0) {\n  n = nearestKey(time).index;\n  if (key(n).time > time) n--;\n}\nvar t = n > 0 ? time - key(n).time : 0;\nif (n > 0 && t < 3) {\n  var v = velocityAtTime(key(n).time - thisComp.frameDuration / 10);\n  add(value, mul(v, amp * Math.sin(freq * t * 2 * Math.PI) / Math.exp(decay * t)));\n} else {\n  value;\n}',
+      fields: [{ key: 'amp', name: 'Ampiezza', kind: 'number', value: 5 }, { key: 'freq', name: 'Frequenza', kind: 'number', value: 2.5 }, { key: 'decay', name: 'Smorzamento', kind: 'number', value: 6 }] },
+    { id: 'mt-loop', name: 'Ripeti i keyframe', target: null, desc: 'Sulla proprietà selezionata',
+      code: 'loopOut({{mode}});', fields: [{ key: 'mode', name: 'Tipo', kind: 'choice', value: 'cycle', options: EX_LOOP }] },
+    { id: 'mt-onda', name: 'Onda per indice', target: { label: 'Rotazione', path: ['ADBE Transform Group', 'ADBE Rotate Z'] },
+      code: 'var amp = {{amp}};\nvar freq = {{freq}};\nvar delay = {{delay}};\nvalue + amp * Math.sin((time - (index - 1) * delay) * freq * 2 * Math.PI);',
+      fields: [{ key: 'amp', name: 'Ampiezza', kind: 'number', value: 15 }, { key: 'freq', name: 'Frequenza', kind: 'number', value: 1 }, { key: 'delay', name: 'Ritardo', kind: 'number', value: 0.1 }] },
+    { id: 'mt-tremolio', name: 'Tremolio', target: null, desc: 'Sulla proprietà selezionata',
+      code: 'wiggle({{freq}}, {{amp}});', fields: [{ key: 'freq', name: 'Frequenza', kind: 'number', value: 2 }, { key: 'amp', name: 'Ampiezza', kind: 'number', value: 30 }] },
+    { id: 'mt-contatore', name: 'Contatore', target: { label: 'Testo sorgente', path: ['ADBE Text Properties', 'ADBE Text Document'] },
+      code: 'var from = {{from}};\nvar to = {{to}};\nvar dur = {{dur}};\nvar dec = Math.max(0, Math.round({{dec}}));\nlinear(time - inPoint, 0, dur, from, to).toFixed(dec);',
+      fields: [{ key: 'from', name: 'Da', kind: 'number', value: 0 }, { key: 'to', name: 'A', kind: 'number', value: 1000 }, { key: 'dur', name: 'Durata', kind: 'number', value: 2 }, { key: 'dec', name: 'Decimali', kind: 'number', value: 0 }] },
+    { id: 'mt-segui', name: 'Segui con ritardo', target: { label: 'Posizione', path: ['ADBE Transform Group', 'ADBE Position'] }, desc: 'Posizione, segue il layer sopra',
+      code: 'var delay = {{delay}};\nthisComp.layer(index - 1).transform.position.valueAtTime(time - delay);',
+      fields: [{ key: 'delay', name: 'Ritardo', kind: 'number', value: 0.1 }] },
+  ];
+  const EX = { tab: 'builtin', q: '', open: null, user: [], st: null, local: {}, key: '' };
+  try { EX.tab = localStorage.getItem('mt.exTab') || 'builtin'; } catch (e) {}
+  const exPrefix = (it) => `${it.name} · `;
+  const exTeam = () => (TEAM && Array.isArray(TEAM.expressions) ? TEAM.expressions : []);
+  const exList = (tab) => (tab === 'user' ? EX.user : tab === 'team' ? exTeam() : EX_BUILTIN);
+  const exFind = (id) => EX_BUILTIN.concat(EX.user, exTeam()).find((x) => x.id === id);
+  const exWhere = (id) => (EX.user.some((x) => x.id === id) ? 'user' : exTeam().some((x) => x.id === id) ? 'team' : 'builtin');
+
+  // Codice pronto per After Effects: numeri come controlli, scelte e testi scritti dentro.
+  function exRender(it, vals) {
+    const pre = exPrefix(it), v = {};
+    const code = it.code.replace(/\{\{(\w+)\}\}/g, (m, k) => {
+      const f = it.fields.find((x) => x.key === k);
+      if (!f) return m;
+      const val = vals && vals[k] !== undefined ? vals[k] : f.value;
+      if (f.kind === 'number') return `effect(${JSON.stringify(pre + f.name)})(1)`;
+      v[k] = String(val);
+      return JSON.stringify(String(val));
+    });
+    const controls = it.fields.filter((f) => f.kind === 'number').map((f) => ({ name: pre + f.name, value: Number(vals && vals[f.key] !== undefined ? vals[f.key] : f.value) }));
+    return { name: it.name, code: `// Motion Tools: ${JSON.stringify({ id: it.id, v })}\n${code}`, path: it.target ? it.target.path : [], controls };
+  }
+  // Lo stesso codice con i valori scritti dentro: per copiarlo o modificarlo. at: dove finisce ogni campo.
+  function exLiteral(it, vals) {
+    let out = '', last = 0; const at = {};
+    it.code.replace(/\{\{(\w+)\}\}/g, (m, k, idx) => {
+      const f = it.fields.find((x) => x.key === k);
+      out += it.code.slice(last, idx);
+      const val = vals && vals[k] !== undefined ? vals[k] : f ? f.value : '';
+      const lit = !f || f.kind === 'number' ? String(val) : JSON.stringify(String(val));
+      if (f) at[out.length] = f;
+      out += lit; last = idx + m.length;
+      return m;
+    });
+    return { code: out + it.code.slice(last), at };
+  }
+  // Su quali layer selezionati c'e' gia', e con quali valori.
+  function exApplied() {
+    const st = EX.st, out = {};
+    if (!st || !st.marks) return out;
+    st.marks.forEach((m) => {
+      let d = null; try { d = JSON.parse(m.raw); } catch (e) { return; }
+      if (!d || !d.id) return;
+      const o = out[d.id] || (out[d.id] = { layers: new Set(), v: d.v || {} });
+      o.layers.add(m.layer);
+    });
+    return out;
+  }
+  function exValues(it, applied) {
+    const vals = {}, loc = EX.local[it.id] || {};
+    it.fields.forEach((f) => {
+      if (applied) vals[f.key] = f.kind === 'number' ? (EX.st.fx[exPrefix(it) + f.name] ?? f.value) : (applied.v[f.key] ?? f.value);
+      else vals[f.key] = loc[f.key] ?? f.value;
+    });
+    return vals;
+  }
+  function exState(x) {
+    EX.st = x || null;
+    exHead();
+    const k = JSON.stringify(x) + '|' + EX.user.length + '|' + exTeam().length;
+    if (k === EX.key) return;
+    if (document.activeElement && document.activeElement.closest && document.activeElement.closest('#exList') && /INPUT|SELECT/.test(document.activeElement.tagName)) return;
+    if (scrubbing) return;
+    EX.key = k;
+    exCaptureRender(); exListRender();
+  }
+  function exWho() {
+    const st = EX.st; if (!st || !st.n) return '';
+    const nm = st.names || [];
+    return st.n === 1 ? nm[0] : st.n === 2 && nm.length === 2 ? `${nm[0]} e ${nm[1]}` : `${st.n} layer`;
+  }
+  function exHead() {
+    const st = EX.st;
+    $('#exTitle').textContent = st && st.n ? exWho() : 'Espressioni';
+    $('#exSub').textContent = !S.ae || !S.ae.comp ? 'Apri una composizione' : !st || !st.n ? 'Seleziona i layer, poi apri un’espressione' : st.prop ? `${st.prop.name} selezionata` : st.n === 1 ? '1 layer selezionato' : `${st.n} layer selezionati`;
+  }
+  function exCaptureRender() {
+    const box = $('#exCapture'), c = EX.st && EX.st.capture;
+    box.innerHTML = '';
+    box.hidden = !c;
+    if (!c) return;
+    const save = h('button', { class: 'btn', text: 'Salva' });
+    save.addEventListener('click', () => exSheet({ code: c.code, target: { label: c.prop, path: c.path }, from: `${c.prop} di ${c.layer}` }));
+    add(box, h('span', { class: 'exeq', 'aria-hidden': 'true', text: '=' }),
+      h('div', { class: 'extxt' }, h('span', { class: 'exname', text: `${c.prop} di ${c.layer}` }), h('span', { class: 'extarget', text: 'ha un’espressione che puoi salvare' })), save);
+  }
+  function exTabsRender() {
+    const box = $('#exTabs');
+    box.innerHTML = '';
+    [['builtin', 'Incluse', EX_BUILTIN.length], ['user', 'Le mie', EX.user.length], ['team', 'Team', exTeam().length]].forEach(([id, lab, n]) => {
+      const b = h('button', { class: EX.tab === id ? 'is-on' : '', role: 'radio', 'aria-checked': EX.tab === id ? 'true' : 'false' }, lab, h('span', { class: 'segn', text: n ? String(n) : '' }));
+      b.addEventListener('click', () => { EX.tab = id; EX.open = null; try { localStorage.setItem('mt.exTab', id); } catch (e) {} exListRender(); });
+      box.append(b);
+    });
+  }
+  function exListRender() {
+    exTabsRender();
+    const box = $('#exList'), applied = exApplied(), q = EX.q.toLowerCase();
+    box.innerHTML = '';
+    const list = exList(EX.tab).filter((it) => !q || it.name.toLowerCase().includes(q) || (it.target && it.target.label.toLowerCase().includes(q)));
+    if (!list.length) {
+      add(box, h('p', { class: 'hint exempty', text: q ? 'Nessuna espressione con questo nome.' : EX.tab === 'user' ? 'Seleziona nella timeline una proprietà con un’espressione: in alto compare Salva.' : 'Nessuna espressione del team. Salvane una e scegli Team.' }));
+      return;
+    }
+    list.forEach((it) => box.append(exRow(it, applied[it.id])));
+  }
+  function exRow(it, ap) {
+    const open = EX.open === it.id, n = ap ? ap.layers.size : 0;
+    const wrap = h('div', { class: 'exrow' + (open ? ' is-open' : '') });
+    const head = h('button', { class: 'exhead', 'aria-expanded': open ? 'true' : 'false' },
+      h('span', { class: 'extxt' }, h('span', { class: 'exname', text: it.name }), h('span', { class: 'extarget', text: it.desc || (it.target ? it.target.label : 'Sulla proprietà selezionata') })),
+      n ? h('span', { class: 'exon', text: n === 1 && EX.st.n === 1 ? 'Sul layer' : `Su ${n} layer` }) : null);
+    head.addEventListener('click', () => { EX.open = open ? null : it.id; exListRender(); });
+    wrap.append(head);
+    if (!open) return wrap;
+    const vals = exValues(it, ap), body = h('div', { class: 'exbody' });
+    const onField = async (f, v) => {
+      if (ap) {
+        if (f.kind === 'number') { const r = await call('inflect_exprSetValue', exPrefix(it) + f.name, v); if (!r.ok) toast(r.error, 'err'); }
+        else { vals[f.key] = v; await exApply(it, vals, true); }
+        poll(true);
+      } else { (EX.local[it.id] = EX.local[it.id] || {})[f.key] = v; vals[f.key] = v; }
+    };
+    it.fields.forEach((f) => {
+      let ctrl;
+      if (f.kind === 'number') ctrl = hot(vals[f.key], (v) => onField(f, v), { step: Math.abs(f.value) < 1 && f.value !== 0 ? 0.01 : 0.1 });
+      else if (f.kind === 'choice') ctrl = select(f.options, vals[f.key], (v) => onField(f, v));
+      else { ctrl = h('input', { type: 'text', class: 'extext' }); ctrl.value = vals[f.key]; ctrl.addEventListener('change', () => onField(f, ctrl.value)); }
+      body.append(row(f.name, ctrl));
+    });
+    if (!it.fields.length) body.append(h('p', { class: 'hint', text: 'Non ha valori da cambiare.' }));
+    const more = h('button', { class: 'ibtn', 'aria-label': 'Altro', 'data-tip': 'Modifica, duplica, copia nel team' });
+    more.innerHTML = '<svg viewBox="0 0 16 16"><circle cx="3.5" cy="8" r="1.1"/><circle cx="8" cy="8" r="1.1"/><circle cx="12.5" cy="8" r="1.1"/></svg>';
+    more.addEventListener('click', () => exMenu(more, it, vals));
+    const acts = h('div', { class: 'exacts' });
+    if (ap) {
+      const off = h('button', { class: 'btn ghost', text: 'Togli', 'data-tip': 'Toglie l’espressione e i suoi controlli dai layer selezionati' });
+      off.addEventListener('click', async () => { const r = await call('inflect_exprRemove', it.id, exPrefix(it)); if (!r.ok) toast(r.error, 'err'); else toast(`${it.name} tolta.`); poll(true); });
+      acts.append(h('span', { class: 'faint grow', text: n > 1 ? `I valori cambiano su tutti e ${n}` : 'I valori cambiano sul layer' }), off, more);
+    } else {
+      const who = exWho();
+      const go = h('button', { class: 'btn primary', text: who ? `Applica a ${who}` : 'Applica', disabled: who ? null : 'disabled' });
+      go.addEventListener('click', () => exApply(it, vals, false));
+      acts.append(go, h('span', { class: 'grow' }), more);
+    }
+    body.append(acts);
+    wrap.append(body);
+    return wrap;
+  }
+  async function exApply(it, vals, quiet) {
+    const r = await call('inflect_exprApply', exRender(it, vals));
+    if (!r.ok) { toast(r.error, 'err'); return false; }
+    if (r.exprError) toast(`After Effects segnala un errore: ${r.exprError}`, 'err');
+    else if (!quiet) toast(`${it.name} su ${r.layers === 1 ? '1 layer' : `${r.layers} layer`}${r.skipped ? `, ${r.skipped} senza la proprietà giusta` : ''}.`);
+    poll(true);
+    return true;
+  }
+  function exMenu(anchor, it, vals) {
+    const where = exWhere(it.id), mine = where !== 'builtin';
+    const copy = () => ({ ...JSON.parse(JSON.stringify(it)), id: C.uid() });
+    openMenu(anchor, [
+      { label: mine ? 'Modifica il codice' : 'Modifica una copia', run: () => { const L = exLiteral(it, vals); exSheet({ code: L.code, marks: L.at, target: it.target, item: mine ? it : null, where: mine ? where : 'user', name: mine ? it.name : `${it.name} copia` }); } },
+      { label: 'Duplica nelle mie', run: () => exSaveUser((L) => { const c = copy(); c.name = `${it.name} copia`; L.push(c); }).then((ok) => ok && toast('Copiata nelle mie.')) },
+      where !== 'team' ? { label: 'Copia nel team', run: () => mutateTeam((T) => { T.expressions = T.expressions || []; T.expressions.push(copy()); }).then((ok) => ok && toast(`${it.name} è nel team.`)) } : null,
+      { label: 'Copia il codice', run: () => { copyText(exLiteral(it, vals).code); toast('Codice copiato.'); } },
+      mine ? '-' : null,
+      mine ? { label: 'Elimina', danger: true, run: () => (where === 'team' ? mutateTeam((T) => { T.expressions = (T.expressions || []).filter((x) => x.id !== it.id); }) : exSaveUser((L) => L.filter((x) => x.id !== it.id))) } : null,
+    ].filter(Boolean));
+  }
+  async function exLoadUser() {
+    const r = await call('inflect_dataLoad', 'expressions');
+    const d = (r.ok && r.data) || {};
+    EX.user = Array.isArray(d.items) ? d.items : [];
+    EX.key = ''; if (currentView() === 'expr') exListRender();
+  }
+  async function exSaveUser(fn) {
+    const r = await call('inflect_dataLoad', 'expressions');
+    const d = (r.ok && r.data) || {};
+    let list = Array.isArray(d.items) ? d.items : [];
+    list = fn(list) || list;
+    const s = await call('inflect_dataSave', 'expressions', { format: 'motion-tools-expressions', version: 1, items: list });
+    if (!s.ok) { toast(s.error, 'err'); return false; }
+    EX.user = list; EX.key = ''; exListRender();
+    return true;
+  }
+
+  /* --- salvare: tocchi i valori del codice che vuoi cambiare dal pannello --- */
+  const EX_NAMES = { amp: 'Ampiezza', amplitude: 'Ampiezza', freq: 'Frequenza', frequency: 'Frequenza', decay: 'Smorzamento', delay: 'Ritardo', speed: 'Velocità', dur: 'Durata', duration: 'Durata', offset: 'Scarto', size: 'Dimensione', scale: 'Scala', angle: 'Angolo', radius: 'Raggio', seed: 'Seme', from: 'Da', to: 'A', start: 'Inizio', end: 'Fine', min: 'Minimo', max: 'Massimo', gap: 'Distanza', count: 'Quantità', steps: 'Passi', rate: 'Ritmo', strength: 'Intensità', damping: 'Smorzamento', bounce: 'Rimbalzo' };
+  const EX_ARGS = { wiggle: ['Frequenza', 'Ampiezza'], linear: ['Tempo', 'Inizio', 'Fine', 'Da', 'A'], ease: ['Tempo', 'Inizio', 'Fine', 'Da', 'A'], easeIn: ['Tempo', 'Inizio', 'Fine', 'Da', 'A'], easeOut: ['Tempo', 'Inizio', 'Fine', 'Da', 'A'], valueAtTime: ['Tempo'], seedRandom: ['Seme'], random: ['Minimo', 'Massimo'], posterizeTime: ['Fotogrammi al secondo'], loopOut: ['Tipo', 'Keyframe'], loopIn: ['Tipo', 'Keyframe'] };
+  function exTokens(code) {
+    const out = []; let i = 0, buf = '';
+    const flush = () => { if (buf) { out.push({ t: 'code', s: buf }); buf = ''; } };
+    while (i < code.length) {
+      const c = code[i], two = code.slice(i, i + 2);
+      if (two === '//') { const e = code.indexOf('\n', i); const j = e < 0 ? code.length : e; buf += code.slice(i, j); i = j; continue; }
+      if (two === '/*') { const e = code.indexOf('*/', i + 2); const j = e < 0 ? code.length : e + 2; buf += code.slice(i, j); i = j; continue; }
+      if (c === '"' || c === "'") {
+        let j = i + 1; while (j < code.length && code[j] !== c && code[j] !== '\n') j += code[j] === '\\' ? 2 : 1;
+        flush(); out.push({ t: 'str', s: code.slice(i, j + 1), at: i }); i = j + 1; continue;
+      }
+      const prev = i ? code[i - 1] : ' ';
+      const m = /^(\d+\.?\d*|\.\d+)/.exec(code.slice(i));
+      if (m && !/[\w$.]/.test(prev)) { flush(); out.push({ t: 'num', s: m[0], at: i }); i += m[0].length; continue; }
+      buf += c; i++;
+    }
+    flush();
+    return out;
+  }
+  function exGuess(code, tok, used) {
+    const before = code.slice(0, tok.at);
+    let name = '', m = /(?:var|let|const)?\s*([A-Za-z_$][\w$]*)\s*=\s*$/.exec(before);
+    if (m) name = EX_NAMES[m[1].toLowerCase()] || (m[1].charAt(0).toUpperCase() + m[1].slice(1));
+    else {
+      // Argomento di una funzione nota: conta le virgole dopo l'ultima parentesi aperta.
+      let depth = 0, k = before.length - 1, commas = 0;
+      for (; k >= 0; k--) { const ch = before[k]; if (ch === ')' || ch === ']') depth++; else if (ch === '(' || ch === '[') { if (!depth) break; depth--; } else if (ch === ',' && !depth) commas++; }
+      const fm = /([A-Za-z_$][\w$]*)\s*$/.exec(before.slice(0, Math.max(0, k)));
+      const args = fm && EX_ARGS[fm[1]];
+      if (args && args[commas]) name = args[commas];
+    }
+    if (!name) name = 'Valore';
+    let n = name, i = 2; while (used.has(n)) n = `${name} ${i++}`;
+    used.add(n);
+    return n;
+  }
+  function exSheet(o) {
+    const wrap = $('#modal'); wrap.innerHTML = '';
+    let code = o.code; const marks = new Map();
+    if (o.marks) for (const at in o.marks) marks.set(Number(at), { name: o.marks[at].name, options: o.marks[at].options });
+    const f = h('form', { class: 'sheet exsheet' });
+    const name = h('input', { type: 'text', placeholder: 'Nome dell’espressione' }); name.value = o.name || '';
+    const box = h('div', { class: 'excode', role: 'group', 'aria-label': 'Codice: tocca i valori da cambiare dal pannello' });
+    const ta = h('textarea', { class: 'excodeedit', spellcheck: 'false', 'aria-label': 'Codice dell’espressione' }); ta.hidden = true;
+    const fields = h('div', { class: 'exfields' });
+    const editBtn = h('button', { type: 'button', class: 'btn ghost sm', text: 'Modifica il codice' });
+    let dest = o.where || 'user';
+    const destSeg = segc([['user', 'Le mie'], ['team', 'Team']], dest, (v) => { dest = v; });
+    if (o.item) destSeg.hidden = true;
+    const drawFields = (toks) => {
+      fields.innerHTML = '';
+      const on = toks.filter((t) => marks.has(t.at));
+      if (!on.length) { fields.append(h('p', { class: 'hint', text: 'Nessun valore scelto: si salva così com’è.' })); return; }
+      on.forEach((t) => {
+        const mk = marks.get(t.at);
+        const inp = h('input', { type: 'text', class: 'exfname', 'aria-label': `Nome del campo per ${t.s}` }); inp.value = mk.name;
+        inp.addEventListener('input', () => { mk.name = inp.value; });
+        const x = h('button', { type: 'button', class: 'ibtn sm', 'aria-label': `Togli ${mk.name}` });
+        x.innerHTML = '<svg viewBox="0 0 16 16"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7"/></svg>';
+        x.addEventListener('click', () => { marks.delete(t.at); draw(); });
+        fields.append(h('div', { class: 'exfield' }, inp, h('span', { class: 'exfval', text: t.t === 'str' ? (mk.options ? 'scelta' : 'testo') : t.s }), x));
+      });
+    };
+    const draw = () => {
+      const toks = exTokens(code), used = new Set([...marks.values()].map((m) => m.name));
+      box.innerHTML = '';
+      toks.forEach((t) => {
+        if (t.t === 'code') { box.append(document.createTextNode(t.s)); return; }
+        const on = marks.has(t.at);
+        const b = h('button', { type: 'button', class: 'extok ' + t.t + (on ? ' on' : ''), 'aria-pressed': on ? 'true' : 'false', text: t.s });
+        b.addEventListener('click', () => {
+          if (marks.has(t.at)) marks.delete(t.at);
+          else {
+            const before = code.slice(0, t.at);
+            const loop = t.t === 'str' && /loop(?:Out|In)(?:Duration)?\(\s*$/.test(before);
+            marks.set(t.at, { name: loop ? 'Tipo' : exGuess(code, t, used), options: loop ? EX_LOOP : null });
+          }
+          draw();
+        });
+        box.append(b);
+      });
+      drawFields(toks);
+    };
+    editBtn.addEventListener('click', () => {
+      if (ta.hidden) { ta.value = code; ta.hidden = false; box.hidden = true; editBtn.textContent = 'Fatto'; ta.focus(); }
+      else { if (ta.value !== code) { code = ta.value; marks.clear(); } ta.hidden = true; box.hidden = false; editBtn.textContent = 'Modifica il codice'; draw(); }
+    });
+    const cancel = h('button', { type: 'button', class: 'btn ghost', text: 'Annulla' });
+    cancel.addEventListener('click', closeSheet);
+    const act = h('div', { class: 'actions' }, destSeg, h('span', { class: 'grow' }), cancel, h('button', { type: 'submit', class: 'btn primary', text: 'Salva' }));
+    add(f, h('h3', { text: o.item ? 'Modifica l’espressione' : 'Salva l’espressione' }),
+      o.from ? h('p', { class: 'hint', text: `Da ${o.from}` }) : null,
+      name,
+      h('div', { class: 'exsheethead' }, h('span', { class: 'muted', text: 'Tocca i valori che vuoi cambiare dal pannello' }), editBtn),
+      box, ta, fields, act);
+    f.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (!ta.hidden) { code = ta.value; ta.hidden = true; box.hidden = false; }
+      const nm = name.value.trim();
+      if (!nm) { name.focus(); return toast('Dai un nome all’espressione.', 'err'); }
+      // I valori scelti diventano segnaposto, dall'ultimo al primo cosi' le posizioni restano giuste.
+      const toks = exTokens(code).filter((t) => marks.has(t.at)).sort((a, b) => b.at - a.at);
+      let tpl = code.replace(/^\/\/ Motion Tools: .*\n/, ''); const shift = code.length - tpl.length;
+      const fl = [];
+      toks.forEach((t, i) => {
+        const mk = marks.get(t.at), key = `f${toks.length - i}`;
+        const at = t.at - shift; if (at < 0) return;
+        tpl = tpl.slice(0, at) + `{{${key}}}` + tpl.slice(at + t.s.length);
+        const raw = t.t === 'str' ? t.s.slice(1, -1) : parseFloat(t.s);
+        fl.unshift({ key, name: (mk.name || 'Valore').trim(), kind: t.t === 'num' ? 'number' : mk.options ? 'choice' : 'text', value: raw, options: mk.options || undefined });
+      });
+      const names = new Set();
+      for (const x of fl) { if (names.has(x.name)) return toast(`Due campi si chiamano ${x.name}: cambia uno dei due nomi.`, 'err'); names.add(x.name); }
+      const item = { id: o.item ? o.item.id : C.uid(), name: nm, target: o.target || null, code: tpl, fields: fl };
+      closeSheet();
+      const put = (L) => { const i = L.findIndex((x) => x.id === item.id); if (i >= 0) L[i] = item; else L.push(item); };
+      const ok = dest === 'team' ? await mutateTeam((T) => { T.expressions = T.expressions || []; put(T.expressions); }) : await exSaveUser((L) => { put(L); return L; });
+      if (ok) { EX.tab = dest; EX.open = item.id; EX.key = ''; exListRender(); toast(`${nm} salvata ${dest === 'team' ? 'nel team' : 'nelle mie'}.`); }
+    });
+    wrap.append(f); wrap.hidden = false;
+    draw();
+    setTimeout(() => name.focus(), 0);
+  }
+  $('#exSearch').addEventListener('input', (e) => { EX.q = e.target.value.trim(); exListRender(); });
+  window.MT_EX = { exTokens, exRender, exLiteral, EX_BUILTIN };
+
   renderCopy(); renderOffset(); renderStagger(); renderListsUI();
-  loadTeam(); txLoadUser();
+  loadTeam(); txLoadUser(); exLoadUser();
 
   // Avvio
   loadIntoEditor(false);

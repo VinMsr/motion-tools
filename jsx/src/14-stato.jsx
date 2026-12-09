@@ -38,6 +38,8 @@ function inflect_state(view) {
             }
             if (!view || view === "curve") o.tails = mt_tails().length;
             if (!view || view === "repeat") { try { o.repeat = mt_repeatInfo(comp); } catch (eR) { o.repeat = null; } }
+            if (view === "font") { try { o.font = mt_fontState(comp); } catch (eF) { o.font = null; } }
+            if (view === "expr") { try { o.expr = mt_exprState(comp); } catch (eX) { o.expr = null; } }
         }
         return inflect_ok(o);
     } catch (e) { return inflect_err(e); }
