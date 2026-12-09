@@ -68,6 +68,18 @@ Il testo bianco sull'azzurro si ferma a 2,63:1, quindi sul blu il testo è sempr
 | Aggiorna il layer mentre modifichi | C | Check "Dal vivo" di `txEditor()` |
 | Salva come preset, Applica (barra in basso) | C | `tx-save` (animazione aperta, oppure quella del layer), `tx-apply` |
 
+## Font
+
+| Elemento | Stato | Collegamento |
+|---|---|---|
+| Nome del layer e del font | C | `#fvTitle`, `#fvSub`, da `mt_fontState` (in `inflect_state` con la scheda `font`) |
+| Font non variabile, After Effects senza assi | C | `#fvEmpty`. Gli assi vengono da `TextDocument.fontObject.designAxesData` |
+| Riga per asse: rombo, tag, nome, valore, torna al default | C | `fvRow()`. Rombo = `inflect_fontKey` (crea, aggiunge o toglie il keyframe al tempo corrente), valore e slider = `inflect_fontSet`, frecce = default |
+| Slider con tacche, minimo e massimo | C | `.fvrange`, `.fvticks` (la tacca lunga è il default), `.fvmm` |
+| Animatore "Motion Tools · Assi" | C | Creato al primo valore, con `addVariableFontAxis(tag)`, senza selettori: vale su tutto il testo |
+| Onda lettera per lettera | C | Interruttore `#fvWaveSw`, campi in `fvWaveRender()`, `inflect_fontWave` e `inflect_fontWaveOff`. Animatore "Motion Tools · Onda": selettore in unità Indice, forma Triangolo, due keyframe sull'Offset, `loopOut("cycle")` per In loop, due selettori per Centro |
+| Anteprima dell'onda | C | `fvPreview()`, col font del layer se è installato |
+
 ## Libreria
 
 | Elemento | Stato | Collegamento |
@@ -80,6 +92,18 @@ Il testo bianco sull'azzurro si ferma a 2,63:1, quindi sul blu il testo è sempr
 | Curva selezionata aperta, Apri in Curve, Applica | C | Clic = `setCurve()` e la riga si allarga. Apri in Curve = `showView('curve')`, Applica e doppio clic o Invio = `apply()`. Nella scheda Libreria la barra Curve è nascosta |
 | "Altre 4" | N | Solo interfaccia: mostra il resto della sezione |
 | Avviso "2.31 installato, Ricarica" | S | Oggi è un toast. Ricarica = `reloadPanel()`, Dopo = chiude l'avviso. Il testo segue il caso `pending()` di `updateCheck` |
+
+## Espressioni
+
+| Elemento | Stato | Collegamento |
+|---|---|---|
+| Layer selezionati e proprietà | C | `#exTitle`, `#exSub`, da `mt_exprState` (in `inflect_state` con la scheda `expr`) |
+| Riquadro "ha un'espressione che puoi salvare" | C | `#exCapture`: prima proprietà selezionata con un'espressione non di Motion Tools. Salva = `exSheet()` |
+| Incluse, Le mie, Team, cerca | C | `#exTabs`, `#exSearch`. `EX_BUILTIN`, file `expressions.json` (`inflect_dataLoad`), `TEAM.expressions`. Ricorda la scheda in `mt.exTab` |
+| Riga aperta: campi e Applica | C | `exRow()`. Numeri = Controlli cursore "Nome · Campo", scelte e testi scritti nel codice. `inflect_exprApply` |
+| "Su 2 layer", Togli | C | Riconosciuta dalla riga "// Motion Tools: {...}". I campi cambiano tutti i layer: `inflect_exprSetValue`, Togli = `inflect_exprRemove` |
+| Menu della riga | C | `exMenu()`: Modifica il codice (o una copia), Duplica nelle mie, Copia nel team, Copia il codice, Elimina |
+| Finestra Salva | C | `exSheet()`: tocchi numeri e testi del codice (`exTokens()`), i nomi si propongono dalle variabili (`exGuess()`), loopOut diventa una scelta |
 
 ## Cloner, nuovo
 

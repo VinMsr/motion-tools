@@ -1,0 +1,132 @@
+// Font variabili ed Espressioni con l'After Effects finto: le funzioni vere, nella sequenza del pannello.
+const makeAE = require('./support/fakeae.js');
+
+const AXES = [
+  { tag: 'wght', name: 'Weight', minValue: 100, maxValue: 1000, defaultValue: 400 },
+  { tag: 'wdth', name: 'Width', minValue: 25, maxValue: 151, defaultValue: 100 },
+];
+
+function setup() {
+  const ae = makeAE();
+  const { ctx, makeComp, makeLayer, project } = ae;
+  const comp = makeComp('Main'); project.activeItem = comp;
+  const L = makeLayer(comp, 'Titolo', 'text'); comp._layers.push(L); L.selected = true;
+  const T = L.property('ADBE Text Properties');
+  T.property('ADBE Text Document').value = { text: 'Nuova collezione', font: 'RobotoFlex-Regular', fontObject: { familyName: 'Roboto Flex', designAxesData: AXES } };
+  // Come After Effects: addVariableFontAxis aggiunge all'animatore la proprieta' dell'asse.
+  const AG = T.property('ADBE Text Animators');
+  const orig = AG.addProperty.bind(AG);
+  AG.addProperty = (mn) => {
+    const a = orig(mn);
+    const g = a.property('ADBE Text Animator Properties');
+    g.addVariableFontAxis = (tag) => { const k = g.addProperty('ADBE Text Variable Font Axis'); k.name = AXES.find((x) => x.tag === tag).name; k.value = 0; return k; };
+    return a;
+  };
+  const U = ctx.app._undo;
+  const call = (fn, ...a) => { const r = JSON.parse(ctx[fn](...a)); ctx.mt_flushUndo(); assert(r.ok, fn + ': ' + r.error); assert(U.depth === 0 && !U.errors.length, fn + ': gruppi di annullamento ' + U.errors.join(', ')); return r; };
+  return { ...ae, comp, L, T, AG, call };
+}
+
+test('Font: legge gli assi, imposta un valore, crea e toglie un keyframe', () => {
+  const { ctx, comp, AG, call } = setup();
+  let st = ctx.mt_fontState(comp);
+  assert(st.font === 'Roboto Flex', 'nome del font');
+  assert(st.axes.length === 2 && st.axes[0].value === 400 && !st.axes[0].anim, 'assi al default');
+  call('inflect_fontSet', 'wght', 820);
+  st = ctx.mt_fontState(comp);
+  assert(st.axes[0].value === 820, 'valore scritto: ' + st.axes[0].value);
+  assert(AG.numProperties === 1 && AG.property(1).name === 'Motion Tools · Assi', 'un solo animatore');
+  call('inflect_fontSet', 'wght', 5000);
+  assert(ctx.mt_fontState(comp).axes[0].value === 1000, 'valore dentro il massimo');
+  call('inflect_fontKey', 'wght');
+  st = ctx.mt_fontState(comp);
+  assert(st.axes[0].anim && st.axes[0].at, 'keyframe al tempo corrente');
+  comp.time = 2;
+  call('inflect_fontSet', 'wght', 300);
+  st = ctx.mt_fontState(comp);
+  assert(st.axes[0].at && st.axes[0].value === 300, 'con keyframe, il valore crea un keyframe nuovo');
+  call('inflect_fontKey', 'wght');
+  assert(!ctx.mt_fontState(comp).axes[0].at, 'keyframe tolto');
+});
+
+test('Font: onda da sinistra, al centro, in loop, e tolta', () => {
+  const { ctx, comp, L, call } = setup();
+  comp.time = 1;
+  call('inflect_fontWave', JSON.stringify({ tag: 'wght', from: 300, to: 900, width: 4, dur: 1, origin: 'left', loop: false }));
+  let w = ctx.mt_fontState(comp).wave;
+  assert(w && w.tag === 'wght' && w.from === 300 && w.to === 900 && w.width === 4 && w.dur === 1 && w.origin === 'left' && !w.loop, 'onda riletta: ' + JSON.stringify(w));
+  const off = ctx.mt_fvSelectors(ctx.mt_fvFindAnimator(L, 'Motion Tools · Onda')).property(1).property('ADBE Text Index Offset');
+  assert(off.keyTime(1) === 1 && off.keyValue(1) === -4 && off.keyValue(2) === 15, 'offset da -4 a 15 lettere');
+  comp.time = 3;
+  call('inflect_fontWave', JSON.stringify({ tag: 'wght', from: 300, to: 900, width: 3, dur: 2, origin: 'center', loop: true }));
+  w = ctx.mt_fontState(comp).wave;
+  assert(w.origin === 'center' && w.loop && w.width === 3 && w.dur === 2, 'onda rifatta: ' + JSON.stringify(w));
+  const an = ctx.mt_fvFindAnimator(L, 'Motion Tools · Onda');
+  assert(ctx.mt_fvSelectors(an).property(1).property('ADBE Text Index Offset').keyTime(1) === 1, 'riparte dallo stesso tempo');
+  call('inflect_fontWave', JSON.stringify({ tag: 'wght', from: 300, to: 900, width: 3, dur: 2, origin: 'right', loop: false }));
+  assert(ctx.mt_fontState(comp).wave.origin === 'right', 'da destra');
+  call('inflect_fontWaveOff');
+  assert(ctx.mt_fontState(comp).wave === null, 'onda tolta');
+});
+
+test('Font: font non variabile e After Effects senza assi', () => {
+  const { ctx, comp, T } = setup();
+  T.property('ADBE Text Document').value = { text: 'Ciao', fontObject: { familyName: 'Manrope', designAxesData: [] } };
+  let st = ctx.mt_fontState(comp);
+  assert(st.axes.length === 0 && !st.unsupported, 'nessun asse');
+  T.property('ADBE Text Document').value = { text: 'Ciao', font: 'Manrope' };
+  st = ctx.mt_fontState(comp);
+  assert(st.unsupported, 'versione senza fontObject');
+  const r = JSON.parse(ctx.inflect_fontSet('wght', 500)); ctx.mt_flushUndo();
+  assert(!r.ok, 'niente da impostare');
+});
+
+// Proprieta' con il layer come proprietario, come in After Effects.
+function realTree(L) {
+  const fix = (g, depth, owner) => {
+    g.propertyDepth = depth;
+    if (g._kids.length) g.propertyType = 6214;
+    g.propertyGroup = (n) => { let q = g; for (let i = 0; i < (n || 1); i++) q = q === L ? L : (q._parentRef || L); return q; };
+    for (const k of g._kids) { k._parentRef = g; fix(k, depth + 1, owner); }
+  };
+  for (const k of L._root._kids) { k._parentRef = L; fix(k, 1, L); }
+  L.propertyDepth = 0;
+  Object.defineProperty(L, 'numProperties', { get: () => L._root._kids.length, configurable: true });
+  const origProp = L.property.bind(L);
+  L.property = (x) => typeof x === 'number' ? L._root._kids[x - 1] : origProp(x);
+}
+
+test('Espressioni: leggi dalla proprieta\', applica con i controlli, cambia un valore, togli', () => {
+  const { ctx, comp, makeLayer, call } = setup();
+  const B = makeLayer(comp, 'Palla', 'shape'); comp._layers.push(B); B.selected = true;
+  const rotA = comp._layers[0].property('ADBE Transform Group').property('ADBE Rotate Z');
+  const rotB = B.property('ADBE Transform Group').property('ADBE Rotate Z');
+  comp._layers.forEach((x) => { x.property('ADBE Effect Parade'); realTree(x); });
+  rotA.expression = 'wiggle(2, 30)';
+  let selected = [rotA];
+  Object.defineProperty(comp, 'selectedProperties', { get: () => selected, configurable: true });
+  let st = ctx.mt_exprState(comp);
+  assert(st.capture && st.capture.code === 'wiggle(2, 30)' && st.capture.prop === 'ADBE Rotate Z', 'espressione da salvare: ' + JSON.stringify(st.capture));
+  assert(st.capture.path.join('/') === 'ADBE Transform Group/ADBE Rotate Z', 'percorso: ' + st.capture.path);
+  selected = [];
+  const mark = '// Motion Tools: {"id":"tremolio","v":{}}';
+  const code = mark + '\nwiggle(effect("Tremolio · Frequenza")(1), 30)';
+  const r = call('inflect_exprApply', JSON.stringify({ name: 'Tremolio', code, path: ['ADBE Transform Group', 'ADBE Rotate Z'], controls: [{ name: 'Tremolio · Frequenza', value: 3 }] }));
+  assert(r.layers === 2, 'su due layer');
+  const rotA2 = comp._layers[0].property('ADBE Transform Group').property('ADBE Rotate Z');
+  assert(rotA2.expression === code && rotB.expression === code, 'espressione scritta');
+  st = ctx.mt_exprState(comp);
+  assert(st.marks.length === 2 && st.fx['Tremolio · Frequenza'] === 3, 'riconosciuta e letta: ' + JSON.stringify(st));
+  call('inflect_exprSetValue', 'Tremolio · Frequenza', 5);
+  assert(ctx.mt_exprState(comp).fx['Tremolio · Frequenza'] === 5, 'valore cambiato');
+  call('inflect_exprRemove', 'tremolio', 'Tremolio · ');
+  st = ctx.mt_exprState(comp);
+  assert(!st.marks.length && !Object.keys(st.fx).length && rotB.expression === '', 'tolta con i controlli');
+});
+
+test('Espressioni: senza la proprieta\' giusta dice cosa fare', () => {
+  const { ctx, comp, call } = setup();
+  const r = JSON.parse(ctx.inflect_exprApply(JSON.stringify({ name: 'X', code: 'value', path: [], controls: [] }))); ctx.mt_flushUndo();
+  assert(!r.ok && /Seleziona/.test(r.error), r.error);
+  call('inflect_state', 'expr'); call('inflect_state', 'font');
+});

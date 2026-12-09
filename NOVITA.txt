@@ -1,3 +1,15 @@
+Motion Tools 2.39.0
+- Nuova scheda Font, in Anima tra Testo e Libreria, per animare i font variabili senza passare dal pannello Carattere.
+  - Seleziona un layer di testo: per ogni asse del font (Weight, Width, Slant…) c'è uno slider con le tacche, il minimo e il massimo. La tacca più lunga è il valore di default, e le frecce lo rimettono;
+  - il rombo accanto all'asse funziona come il cronometro di After Effects: crea il primo keyframe, ne aggiunge uno dove sta l'indicatore del tempo, o lo toglie se c'è già;
+  - i valori finiscono in un animatore di testo chiamato "Motion Tools · Assi", che trovi in timeline e funziona anche senza il plugin;
+  - Onda lettera per lettera: un asse passa da una lettera all'altra. Scegli i valori, quante lettere tocca insieme, la durata, da dove parte e se ripetere. Sono due keyframe sull'Offset del selettore, puoi spostarli a mano.
+- Nuova scheda Espressioni, accanto a Libreria.
+  - Sette espressioni incluse: Scossone che si smorza, Rimbalzo dopo i keyframe, Ripeti i keyframe, Onda per indice, Tremolio, Contatore, Segui con ritardo;
+  - apri una riga, cambia i valori e premi Applica. I numeri diventano controlli sul layer, quindi si animano;
+  - se i layer selezionati ce l'hanno già, la riga lo dice e i valori cambiano su tutti insieme. Togli la rimuove con i suoi controlli;
+  - per salvare una tua espressione selezionala nella timeline e premi Salva. Nel codice tocchi i valori che vuoi cambiare dal pannello, il nome del campo si propone da solo. Puoi tenerla per te o metterla nel team.
+
 Motion Tools 2.38.0
 - Team, nuova sezione File master: i progetti .aep del NAS che importate spesso, come le matrici dei LED o le preview.
   - "+ Master" apre una finestra: scegli il file con Sfoglia, il nome si compila da solo, poi aggiungi una descrizione se serve. L'elenco lo vedono tutti i colleghi;
