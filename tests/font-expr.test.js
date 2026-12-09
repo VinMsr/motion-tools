@@ -19,7 +19,7 @@ function setup() {
   AG.addProperty = (mn) => {
     const a = orig(mn);
     const g = a.property('ADBE Text Animator Properties');
-    g.addVariableFontAxis = (tag) => { const k = g.addProperty('ADBE Text Variable Font Axis'); k.name = AXES.find((x) => x.tag === tag).name; k.value = 0; return k; };
+    g.addVariableFontAxis = (tag) => { const k = g.addProperty('ADBE Text Variable Font Axis'); k.name = 'Asse ' + g.numProperties; k.value = 0; return k; };
     return a;
   };
   const U = ctx.app._undo;
@@ -35,7 +35,11 @@ test('Font: legge gli assi, imposta un valore, crea e toglie un keyframe', () =>
   call('inflect_fontSet', 'wght', 820);
   st = ctx.mt_fontState(comp);
   assert(st.axes[0].value === 820, 'valore scritto: ' + st.axes[0].value);
-  assert(AG.numProperties === 1 && AG.property(1).name === 'Motion Tools · Assi', 'un solo animatore');
+  assert(AG.numProperties === 1 && AG.property(1).name === 'Motion Tools · Assi (wght)', 'un solo animatore');
+  call('inflect_fontSet', 'wdth', 120);
+  st = ctx.mt_fontState(comp);
+  assert(st.axes[1].value === 120 && st.axes[0].value === 820, 'due assi, ognuno al suo posto');
+  assert(AG.property(1).name === 'Motion Tools \u00b7 Assi (wght, wdth)', 'tag nel nome: ' + AG.property(1).name);
   call('inflect_fontSet', 'wght', 5000);
   assert(ctx.mt_fontState(comp).axes[0].value === 1000, 'valore dentro il massimo');
   call('inflect_fontKey', 'wght');

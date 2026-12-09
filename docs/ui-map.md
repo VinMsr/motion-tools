@@ -80,18 +80,17 @@ Il testo bianco sull'azzurro si ferma a 2,63:1, quindi sul blu il testo è sempr
 | Onda lettera per lettera | C | Interruttore `#fvWaveSw`, campi in `fvWaveRender()`, `inflect_fontWave` e `inflect_fontWaveOff`. Animatore "Motion Tools · Onda": selettore in unità Indice, forma Triangolo, due keyframe sull'Offset, `loopOut("cycle")` per In loop, due selettori per Centro |
 | Anteprima dell'onda | C | `fvPreview()`, col font del layer se è installato |
 
-## Libreria
+## Curve salvate (dentro Curve, dalla 2.39.1 non c'è più la scheda Libreria)
 
 | Elemento | Stato | Collegamento |
 |---|---|---|
-| Cerca in tutte le curve | C | `#search`, `matches()` |
-| Sezione del team con menu | C | `#secBrand`, `brandmenu` |
-| Conteggi nei titoli delle sezioni | C | `#cntBrand`, `#cntUser`, `#cntProject`, `#cntPreset` |
-| Righe con i quattro valori | C | `.meta` di `renderList()` |
-| Le mie curve, Progetto, Preset | C | `#secUser`/`usermenu`, `#secProject`/`projectmenu`, `#secPreset` |
-| Curva selezionata aperta, Apri in Curve, Applica | C | Clic = `setCurve()` e la riga si allarga. Apri in Curve = `showView('curve')`, Applica e doppio clic o Invio = `apply()`. Nella scheda Libreria la barra Curve è nascosta |
-| "Altre 4" | N | Solo interfaccia: mostra il resto della sezione |
-| Avviso "2.31 installato, Ricarica" | S | Oggi è un toast. Ricarica = `reloadPanel()`, Dopo = chiude l'avviso. Il testo segue il caso `pending()` di `updateCheck` |
+| Sezione Curve salvate, sotto Valori e Genera | C | `#secLib`. Resta usabile anche senza keyframe selezionati |
+| Team, Le mie, Progetto, Preset con i conteggi | C | `#libTabs`, `S.libTab` (ricordata in `mt.libTab`), `#cntBrand`, `#cntUser`, `#cntProject`, `#cntPreset` |
+| Cerca in tutte le curve | C | `#search`, `matches()`. Con la ricerca si vedono tutte le librerie con risultati, ognuna col suo nome |
+| Riga sotto le schede (cartella del team, progetto) | C | `#libSub` |
+| Menu della sezione | C | `libmenu` → `teamMenu()` per Team, `simpleMenu()` per Le mie e Progetto |
+| Righe con i quattro valori | C | `renderList()`. Clic = `setCurve()` nel grafico, doppio clic o Invio = `apply()`, la curva aperta ha il bordo azzurro |
+| Apri da Team | C | `tm-lib` → `openLibTab('brand')` |
 
 ## Espressioni
 
@@ -103,6 +102,7 @@ Il testo bianco sull'azzurro si ferma a 2,63:1, quindi sul blu il testo è sempr
 | Riga aperta: campi e Applica | C | `exRow()`. Numeri = Controlli cursore "Nome · Campo", scelte e testi scritti nel codice. `inflect_exprApply` |
 | "Su 2 layer", Togli | C | Riconosciuta dalla riga "// Motion Tools: {...}". I campi cambiano tutti i layer: `inflect_exprSetValue`, Togli = `inflect_exprRemove` |
 | Menu della riga | C | `exMenu()`: Modifica il codice (o una copia), Duplica nelle mie, Copia nel team, Copia il codice, Elimina |
+| Nuova | C | `#exNewBtn`, `exNew()`: la stessa finestra di Salva, parte dal riquadro per incollare. "Va su" sceglie la proprietà (`EX_TARGETS`) |
 | Finestra Salva | C | `exSheet()`: tocchi numeri e testi del codice (`exTokens()`), i nomi si propongono dalle variabili (`exGuess()`), loopOut diventa una scelta |
 
 ## Cloner, nuovo
